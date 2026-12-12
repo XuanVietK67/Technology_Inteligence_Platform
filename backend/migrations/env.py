@@ -4,6 +4,7 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import Connection
 
+import techintel.models  # noqa: F401
 from techintel.config import get_settings
 from techintel.db import Base
 

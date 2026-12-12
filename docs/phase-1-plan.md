@@ -47,10 +47,11 @@ Tổng khoảng 10 ngày làm việc. Mốc #10 sớm nhất là 7 ngày sau khi
 ### 2. Data model và lõi xử lý
 
 - Migration cho 4 bảng ở spec mục 5: `documents`, `source_records`, `metric_snapshots`, `document_relations`. `search_vector` là generated column, có GIN index; `topics` có GIN index.
-- Thêm `source_records.tracking_stopped_at` (NULL nghĩa là đang theo dõi). Spec chưa có cột này, nhưng Refresh cần biết bản ghi nào còn được theo dõi. Cập nhật spec mục 5 khi chốt.
+- Thêm `source_records.tracking_stopped_at` (NULL nghĩa là đang theo dõi), cùng partial index theo source cho Refresh; đã mô tả ở spec mục 5.
 - Hàm `canonical_key` theo bảng quy tắc dedup ở spec mục 5.
 - Hàm nhận diện URL: `arxiv.org` và `huggingface.co/papers` cho ra `arxiv:<id>`. `github.com` cho ra `owner/name`, việc đổi sang repo id làm ở #3.
 - Upsert document và source record idempotent; chỉ ghi snapshot khi giá trị thay đổi.
+- Các file tạo mới: `backend/src/techintel/{models,keys,store}.py`, `backend/migrations/versions/e23be2714e5b_data_model.py`; test tại `backend/tests/{test_keys,test_store}.py`.
 
 **Xong khi:** mỗi quy tắc `canonical_key` có test; chạy upsert 2 lần không sinh bản trùng.
 

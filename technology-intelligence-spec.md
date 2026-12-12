@@ -93,16 +93,19 @@ Yêu cầu: retry/backoff, timeout, rate limit theo nguồn, idempotency, logs, 
 | Bảng | Nội dung |
 |---|---|
 | documents | id, canonical_key UNIQUE, type, title, description/abstract, canonical_url, topics text[], published_at, updated_at, search_vector |
-| source_records | id, document_id, source, external_id, source_url, metadata JSONB (payload gốc), metrics JSONB (giá trị mới nhất), first_seen_at, last_seen_at; unique(source, external_id) |
-| metric_snapshots | source_record_id, metric_name, collected_at, value; PK(source_record_id, metric_name, collected_at) |
-| document_relations | from_document_id, to_document_id, relation_type, confidence, found_in_record_id |
+| source_records | id, document_id, source, external_id, source_url, metadata JSONB (payload gốc), metrics JSONB (giá trị mới nhất), first_seen_at, last_seen_at, tracking_stopped_at; unique(source, external_id) |
+| metric_snapshots | source_record_id, metric_name, collected_at, value bigint; PK(source_record_id, metric_name, collected_at) |
+| document_relations | from_document_id, to_document_id, relation_type, confidence real, found_in_record_id; PK(from_document_id, to_document_id, relation_type) |
 | checkpoints (Phase 2) | source, scope, cursor, last_success_at |
 | embeddings (Phase 3) | document_id, model, vector |
 
-- `topics`: tag có sẵn của nguồn (GitHub topics, arXiv categories, HF tags), chuẩn hóa chữ thường; GIN index.
-- `search_vector`: `tsvector` generated column từ title + description, GIN index. Keyword search chạy bằng Postgres, không cần Elasticsearch.
-- `metric_snapshots`: chỉ ghi khi giá trị đổi. Stars/points/upvotes luôn lưu theo thời gian, không chỉ ghi đè giá trị cuối. Dashboard đọc `source_records.metrics`, không quét chuỗi thời gian.
+- Các giá trị được ràng buộc bằng `text` + `CHECK`: `documents.type` ∈ {`repo`, `paper`, `story`, `link`}; `source_records.source` ∈ {`github`, `hackernews`, `hf_daily_papers`, `arxiv`}; `document_relations.relation_type` ∈ {`has_code`} trong Phase 1.
+- `topics`: tag có sẵn của nguồn (GitHub topics, arXiv categories, HF tags), chuẩn hóa chữ thường, bỏ khoảng trắng hai đầu và trùng lặp, giữ thứ tự; GIN index.
+- `search_vector`: `tsvector` generated column lưu bằng `STORED`, cấu hình `english`, title trọng số A + description trọng số B (NULL thay bằng chuỗi rỗng), GIN index. Keyword search chạy bằng Postgres, không cần Elasticsearch.
+- `metric_snapshots`: lần đầu ghi mọi metric; các lần sau so với `source_records.metrics` trước cập nhật, chỉ ghi metric mới hoặc đổi giá trị. `collected_at` bằng `seen_at` do caller truyền. Metrics mới được merge JSONB vào giá trị cũ; metric vắng mặt vẫn được giữ. Stars/points/upvotes luôn lưu theo thời gian, không chỉ ghi đè giá trị cuối. Dashboard đọc `source_records.metrics`, không quét chuỗi thời gian.
 - `first_seen_at` dùng cho mục "mới phát hiện" và để đo hệ thống phát hiện sớm hơn nguồn khác bao lâu. Độ mới dữ liệu của mỗi nguồn = `max(last_seen_at)`.
+- `tracking_stopped_at`: NULL nghĩa là đang theo dõi. Refresh dùng partial index trên `(source) WHERE tracking_stopped_at IS NULL`; collector đặt/xóa cột này, upsert không thay đổi nó. `document_id` có index riêng.
+- Nguồn chính (`repo` → `github`, `paper` → `arxiv`) ghi đè type, title, description, canonical_url, topics và published_at. Nguồn phụ chỉ điền description/published_at khi NULL và topics khi rỗng; tiêu đề do nguồn phụ tạo được giữ tới khi nguồn chính đến. `story`/`link` không có nguồn chính. `documents.updated_at` chỉ đổi khi giá trị thực sự thay đổi; canonical_url do caller truyền.
 
 ### Quy tắc dedup và liên kết
 
@@ -111,10 +114,10 @@ Yêu cầu: retry/backoff, timeout, rate limit theo nguồn, idempotency, logs, 
 | GitHub repo | `github:<repo_id>`: id dạng số; không dùng `owner/name` vì đổi tên/chuyển owner sẽ sinh bản trùng và đứt lịch sử |
 | Paper (arXiv, HF Daily Papers) | `arxiv:<id>` bỏ version (`2401.12345v2` → `2401.12345`) |
 | HN post không có URL | `hn:<item_id>` |
-| Còn lại | `url:<url chuẩn hóa>`: https, host chữ thường, bỏ fragment, `utm_*` và dấu `/` cuối |
+| Còn lại | `url:<url chuẩn hóa>`: https, host chữ thường, bỏ `www.`, cổng mặc định `:443`/`:80`, fragment, `utm_*` và dấu `/` cuối; giữ thứ tự query và các tracker khác |
 
 - Cùng một thực thể → nhiều `source_records` chung 1 document. HN story gắn vào document của URL nó trỏ tới, nên points/comments của story tính cho item đó.
-- `document_relations` chỉ dành cho 2 thực thể khác nhau; `confidence = 1` khi lấy từ ID/URL.
+- `document_relations` chỉ dành cho 2 thực thể khác nhau (`CHECK from_document_id <> to_document_id`); `confidence` trong [0, 1], bằng 1 khi lấy từ ID/URL. Các khóa ngoại không cascade.
 - Không gộp chỉ vì tiêu đề tương tự.
 
 Liên kết lấy được ngay ở MVP:
