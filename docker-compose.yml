@@ -1,0 +1,45 @@
+name: techintel
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: techintel
+      POSTGRES_PASSWORD: techintel
+      POSTGRES_DB: techintel
+    ports:
+      - "127.0.0.1:${PG_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/001-create-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U techintel -d techintel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  prefect:
+    image: prefecthq/prefect:3.9.8-python3.13
+    command: prefect server start
+    environment:
+      PREFECT_HOME: /var/lib/prefect
+      PREFECT_SERVER_API_HOST: 0.0.0.0
+      PREFECT_UI_API_URL: http://localhost:${PREFECT_PORT:-4200}/api
+    ports:
+      - "127.0.0.1:${PREFECT_PORT:-4200}:4200"
+    volumes:
+      - prefect-data:/var/lib/prefect
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request;urllib.request.urlopen('http://localhost:4200/api/health')"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  postgres-data:
+  prefect-data:
