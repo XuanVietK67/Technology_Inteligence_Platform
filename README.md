@@ -22,8 +22,9 @@ uv run uvicorn techintel.api.main:app --reload
 
 `GET http://localhost:8000/health` checks Postgres and returns
 `{"status":"ok"}` (200) or `{"status":"error"}` (503).
-Prefect is available at http://localhost:4200. No flows or application tables
-are defined yet.
+Prefect is available at http://localhost:4200. No collection flows yet; the migration
+defines the four tables `documents`, `source_records`, `metric_snapshots` and
+`document_relations`, with key normalization and upsert helpers in `techintel`.
 
 Copy `web/.env.example` to `web/.env`, then from `web/` run `npm ci` and
 `npm run dev`. Open http://localhost:3000. The server fetches the API on every
