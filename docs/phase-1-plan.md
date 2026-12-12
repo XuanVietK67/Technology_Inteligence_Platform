@@ -63,6 +63,7 @@ Tổng khoảng 10 ngày làm việc. Mốc #10 sớm nhất là 7 ngày sau khi
 - Dừng theo dõi khi Δstars 7 ngày < 10, chỉ xét sau ≥ 7 ngày theo dõi (spec mục 2).
 - Resolver đổi `owner/name` sang repo id cho các repo được nhắc ở nguồn khác (#5, #6); những repo này tự vào danh sách theo dõi.
 - Prefect flow và schedule cho discovery và refresh, có retry và backoff.
+- Các file tạo mới: `backend/src/techintel/{github,flows}.py`, `backend/migrations/versions/a4f6c892d701_tracking_started_at.py`; cập nhật `config.py`, `.env.example`, `models.py`, README và spec mục 2/5. Test tại `backend/tests/test_github.py`.
 
 **Xong khi:** chạy tay 2 lần trên Prefect UI không sinh bản trùng, và có snapshot được ghi.
 

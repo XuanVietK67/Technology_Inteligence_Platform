@@ -22,9 +22,24 @@ uv run uvicorn techintel.api.main:app --reload
 
 `GET http://localhost:8000/health` checks Postgres and returns
 `{"status":"ok"}` (200) or `{"status":"error"}` (503).
-Prefect is available at http://localhost:4200. No collection flows yet; the migration
-defines the four tables `documents`, `source_records`, `metric_snapshots` and
-`document_relations`, with key normalization and upsert helpers in `techintel`.
+Prefect is available at http://localhost:4200. The migrations define the four tables
+`documents`, `source_records`, `metric_snapshots` and `document_relations`, with key
+normalization and upsert helpers in `techintel`.
+
+To run the GitHub collector, add `GITHUB_TOKEN` to `backend/.env`, apply the
+migrations above, then from `backend/` run:
+
+```sh
+export PREFECT_API_URL=http://localhost:4200/api
+uv run python -m techintel.flows
+```
+
+Keep this process running to serve both deployments. Discovery runs every six
+hours at 00:00, 06:00, 12:00 and 18:00 UTC; refresh runs at 03:00, 09:00, 15:00 and
+21:00 UTC. Both can also be triggered manually in the Prefect UI. Discovery accepts
+`days` (30) and `min_stars` (50); refresh accepts `stop_threshold` (10). Search pages
+and GraphQL batches retry three times with exponential backoff. Repeated runs
+upsert the same records and write metric snapshots only when values change.
 
 Copy `web/.env.example` to `web/.env`, then from `web/` run `npm ci` and
 `npm run dev`. Open http://localhost:3000. The server fetches the API on every

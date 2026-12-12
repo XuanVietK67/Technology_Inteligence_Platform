@@ -25,6 +25,15 @@
 | Engineering Blogs | 2 | RSS/Atom với ETag/`If-Modified-Since`; sitemap + HTML extraction nếu cần | Bài viết, tác giả, URL, nội dung được phép lưu | 1h | Không có metric |
 | OpenReview | 3 | [Python SDK v2](https://docs.openreview.net/) | Paper, review, decision công khai | Theo venue, khi có đợt submission/review/decision | Không có metric |
 
+GitHub: baseline là snapshot `stars` mới nhất tại hoặc trước mốc now − 7 ngày;
+Δstars = stars hiện tại − baseline. Không có baseline thì tiếp tục theo dõi.
+Chỉ dừng khi Δstars < ngưỡng và đã theo dõi ≥ 7 ngày, tính từ
+`coalesce(tracking_started_at, first_seen_at)`. Dừng theo dõi chỉ loại repo khỏi
+refresh; discovery vẫn cập nhật repo đã dừng nếu repo còn trong cửa sổ tạo mới
+30 ngày. Khi repo được nhắc lại ở nguồn khác, resolver theo dõi lại bằng cách xóa
+`tracking_stopped_at` và đặt `tracking_started_at` bằng thời điểm được nhắc lại;
+7 ngày theo dõi được tính lại từ mốc này.
+
 **Giới hạn cần tôn trọng:**
 
 - GitHub: REST 5.000 request/giờ; Search API 30 request/phút và tối đa 1.000 kết quả/query → chia query theo khoảng `created:`.
@@ -93,7 +102,7 @@ Yêu cầu: retry/backoff, timeout, rate limit theo nguồn, idempotency, logs, 
 | Bảng | Nội dung |
 |---|---|
 | documents | id, canonical_key UNIQUE, type, title, description/abstract, canonical_url, topics text[], published_at, updated_at, search_vector |
-| source_records | id, document_id, source, external_id, source_url, metadata JSONB (payload gốc), metrics JSONB (giá trị mới nhất), first_seen_at, last_seen_at, tracking_stopped_at; unique(source, external_id) |
+| source_records | id, document_id, source, external_id, source_url, metadata JSONB (payload gốc), metrics JSONB (giá trị mới nhất), first_seen_at, last_seen_at, tracking_started_at, tracking_stopped_at; unique(source, external_id) |
 | metric_snapshots | source_record_id, metric_name, collected_at, value bigint; PK(source_record_id, metric_name, collected_at) |
 | document_relations | from_document_id, to_document_id, relation_type, confidence real, found_in_record_id; PK(from_document_id, to_document_id, relation_type) |
 | checkpoints (Phase 2) | source, scope, cursor, last_success_at |
@@ -105,6 +114,7 @@ Yêu cầu: retry/backoff, timeout, rate limit theo nguồn, idempotency, logs, 
 - `metric_snapshots`: lần đầu ghi mọi metric; các lần sau so với `source_records.metrics` trước cập nhật, chỉ ghi metric mới hoặc đổi giá trị. `collected_at` bằng `seen_at` do caller truyền. Metrics mới được merge JSONB vào giá trị cũ; metric vắng mặt vẫn được giữ. Stars/points/upvotes luôn lưu theo thời gian, không chỉ ghi đè giá trị cuối. Dashboard đọc `source_records.metrics`, không quét chuỗi thời gian.
 - `first_seen_at` dùng cho mục "mới phát hiện" và để đo hệ thống phát hiện sớm hơn nguồn khác bao lâu. Độ mới dữ liệu của mỗi nguồn = `max(last_seen_at)`.
 - `tracking_stopped_at`: NULL nghĩa là đang theo dõi. Refresh dùng partial index trên `(source) WHERE tracking_stopped_at IS NULL`; collector đặt/xóa cột này, upsert không thay đổi nó. `document_id` có index riêng.
+- `tracking_started_at`: `timestamptz` NULL, không có default và không backfill. Chỉ resolver đặt cột này khi theo dõi lại repo đã dừng; khi NULL, thời gian theo dõi tính từ `first_seen_at`. Upsert không thay đổi cột này.
 - Nguồn chính (`repo` → `github`, `paper` → `arxiv`) ghi đè type, title, description, canonical_url, topics và published_at. Nguồn phụ chỉ điền description/published_at khi NULL và topics khi rỗng; tiêu đề do nguồn phụ tạo được giữ tới khi nguồn chính đến. `story`/`link` không có nguồn chính. `documents.updated_at` chỉ đổi khi giá trị thực sự thay đổi; canonical_url do caller truyền.
 
 ### Quy tắc dedup và liên kết
