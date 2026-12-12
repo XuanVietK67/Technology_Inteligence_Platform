@@ -1,0 +1,1 @@
+"""Technology Intelligence Platform."""
