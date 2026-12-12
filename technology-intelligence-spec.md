@@ -1,0 +1,164 @@
+# Technology Intelligence Platform — Project Specification
+
+**Trạng thái:** Ý tưởng / MVP đề xuất  
+**Mục tiêu:** Xây dựng nền tảng tổng hợp và phát hiện xu hướng công nghệ, AI, Data Science và Software Engineering từ nhiều nguồn dữ liệu.
+
+## 1. Phạm vi sản phẩm
+
+- Tổng hợp repository, paper khoa học, AI model, dataset và bài viết kỹ thuật.
+- Tìm kiếm theo từ khóa, chủ đề, nguồn, thời gian; semantic search ở Phase 3.
+- Theo dõi tốc độ tăng trưởng stars, upvotes, points và các chỉ số cộng đồng; lưu lịch sử từ ngày chạy đầu tiên.
+- Liên kết paper với repository triển khai, bài thảo luận và bài viết kỹ thuật có liên quan.
+- Cung cấp dashboard và bảng xếp hạng trending; bản tin cá nhân hóa ở Phase 3.
+
+**Ngoài phạm vi MVP:** tài khoản người dùng/auth, cá nhân hóa, semantic search, tải toàn văn PDF.
+
+## 2. Nguồn dữ liệu
+
+| Nguồn | Phase | Phương thức thu thập | Dữ liệu chính | Chu kỳ | Thời gian theo dõi metric |
+|---|---|---|---|---|---|
+| GitHub | 1 | [Search API](https://docs.github.com/en/rest/search/search) để discovery; GraphQL để refresh (~100 repo/request) | Repo, topics, stars, forks | 6h discovery / 6h refresh | Đến khi Δstars 7 ngày < 10 (ngưỡng cấu hình, mặc định 10); chỉ xét sau ≥ 7 ngày theo dõi |
+| Hacker News | 1 | [Firebase API](https://github.com/HackerNews/API); Algolia cho lịch sử | Stories, URL, points, comments | 15 phút | 48h đầu sau khi đăng |
+| HF Daily Papers | 1 | [huggingface_hub SDK](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api) | arXiv ID, upvotes, comments | 2–6h | 7 ngày |
+| arXiv | 1: tra theo ID · 2: theo category | API (`id_list`); [RSS](https://info.arxiv.org/help/rss.html) theo category; OAI-PMH cho backfill | Abstract, authors, categories, comment | Tra ID: khi có paper mới từ HF · Category: 1 lần/ngày sau giờ công bố (CN–T5) | Không có metric |
+| HF models/datasets | 2 | huggingface_hub SDK | Model, dataset, likes, downloads, tag `arxiv:` | 24h | Khi còn trong top |
+| Engineering Blogs | 2 | RSS/Atom với ETag/`If-Modified-Since`; sitemap + HTML extraction nếu cần | Bài viết, tác giả, URL, nội dung được phép lưu | 1h | Không có metric |
+| OpenReview | 3 | [Python SDK v2](https://docs.openreview.net/) | Paper, review, decision công khai | Theo venue, khi có đợt submission/review/decision | Không có metric |
+
+**Giới hạn cần tôn trọng:**
+
+- GitHub: REST 5.000 request/giờ; Search API 30 request/phút và tối đa 1.000 kết quả/query → chia query theo khoảng `created:`.
+- arXiv: tối đa 1 request/3 giây, một kết nối tại một thời điểm.
+- HN Firebase: hiện chưa có rate limit chính thức; vẫn giới hạn concurrency.
+
+Ưu tiên API/SDK/RSS chính thức; chỉ scraping khi cần và được phép. GH Archive (Phase 2) dùng để backfill lịch sử GitHub.
+
+### Phạm vi dữ liệu và khối lượng ước tính
+
+| Nguồn | Phạm vi thu thập ban đầu | Đang theo dõi |
+|---|---|---|
+| GitHub | Repo tạo trong 30 ngày gần nhất có ≥ 50 stars, cộng repo được nhắc trên HN/HF/arXiv | ~5.000 repo |
+| Hacker News | Top 500 stories | ~500 story |
+| HF Daily Papers | Toàn bộ (vài chục bài/ngày) | ~200 paper |
+| arXiv (Phase 2) | cs.AI, cs.LG, cs.CL, cs.CV, cs.SE, stat.ML | Hàng trăm paper mới/ngày |
+| HF models/datasets (Phase 2) | Top 1.000 theo likes/downloads, cộng repo có tag `arxiv:` | ~1.000–2.000 |
+| Engineering Blogs (Phase 2) | ~50 feed chọn tay | — |
+
+Snapshot Phase 1, mức tối đa: GitHub 5.000 repo × 2 metric × 4 lần/ngày = 40k; HN 500 × 2 × 96 = 96k; HF ~3k → ~140k dòng/ngày, ~50 triệu dòng/năm trước khi bỏ giá trị không đổi. Một instance Postgres đủ; partition `metric_snapshots` theo tháng khi bảng vượt ~100 triệu dòng.
+
+Các con số trên là giả định ban đầu; đo lại sau 1 tuần chạy thật.
+
+## 3. Kiến trúc hệ thống
+
+```mermaid
+flowchart TD
+    S[Prefect Scheduler] --> W[Python Workers]
+    W <-->|HTTP / SDK / RSS| E[External Data Sources]
+    W -->|validate · normalize · link · upsert| D[(PostgreSQL)]
+    D <--> A[FastAPI]
+    A <--> F[Next.js Dashboard]
+```
+
+| Thành phần | Trách nhiệm | Input → Output |
+|---|---|---|
+| Prefect Scheduler / Orchestrator | Lập lịch, retry, lưu lịch sử chạy, lỗi và log | Schedule / tham số → flow run |
+| Python Workers | Gọi API, phân trang, rate limit; validate, chuẩn hóa, dedup, trích liên kết, upsert | Job parameters → normalized records |
+| PostgreSQL | Dữ liệu chuẩn hóa, payload gốc (JSONB), lịch sử metric, full-text search | Normalized records → query results |
+| FastAPI | API tìm kiếm, trending, chi tiết document; MVP không có user/auth | Client request → JSON response |
+| Next.js | Giao diện khám phá và theo dõi công nghệ | API response → UI |
+
+**Quyết định kiến trúc:** Python cho API và pipeline, chung codebase nhưng tách tiến trình API server và data worker. Không cần NestJS. Prefect quản lý workflow và là nơi xem lịch sử chạy/lỗi, nên không có bảng `collection_runs` riêng. Payload gốc giữ trong Postgres (JSONB); Object Storage chỉ thêm khi cần lưu PDF/HTML khối lượng lớn. Redis + Celery chỉ bổ sung nếu cần hàng đợi background jobs độc lập; Redis Queue khi được sử dụng chỉ chứa task payload, không phải kho dữ liệu.
+
+## 4. Data pipeline
+
+Hai loại job, mỗi nguồn có lịch riêng:
+
+- **Discovery:** tìm bản ghi mới. Phase 1 đọc lại cửa sổ chồng lấn (vd 2 ngày gần nhất) rồi upsert, không cần checkpoint. Từ Phase 2, nguồn lớn và backfill (arXiv OAI-PMH, GH Archive) dùng checkpoint.
+- **Refresh:** cập nhật metric cho các bản ghi còn trong thời gian theo dõi (cột cuối bảng nguồn ở mục 2).
+
+1. Prefect kích hoạt job theo lịch hoặc chạy tay (kèm tham số khi backfill).
+2. Discovery tải bản ghi mới; parse, validate, giữ payload gốc trong `source_records.metadata`.
+3. Chuẩn hóa, tính `canonical_key`, upsert document và source record.
+4. Trích liên kết theo ID/URL (mục 5); repo GitHub mới được nhắc tới tự vào danh sách theo dõi.
+5. Refresh đọc metric hiện tại, cập nhật `source_records.metrics`, ghi snapshot khi giá trị đổi.
+6. Refresh materialized view `trending_scores` (mục 6).
+7. FastAPI truy vấn database để phục vụ frontend.
+
+Phase 3 thêm: embedding, topic clustering, liên kết khi không có ID.
+
+Yêu cầu: retry/backoff, timeout, rate limit theo nguồn, idempotency, logs, theo dõi lỗi và hỗ trợ backfill. Không tải toàn bộ PDF mặc định.
+
+## 5. Data model tối thiểu
+
+| Bảng | Nội dung |
+|---|---|
+| documents | id, canonical_key UNIQUE, type, title, description/abstract, canonical_url, topics text[], published_at, updated_at, search_vector |
+| source_records | id, document_id, source, external_id, source_url, metadata JSONB (payload gốc), metrics JSONB (giá trị mới nhất), first_seen_at, last_seen_at; unique(source, external_id) |
+| metric_snapshots | source_record_id, metric_name, collected_at, value; PK(source_record_id, metric_name, collected_at) |
+| document_relations | from_document_id, to_document_id, relation_type, confidence, found_in_record_id |
+| checkpoints (Phase 2) | source, scope, cursor, last_success_at |
+| embeddings (Phase 3) | document_id, model, vector |
+
+- `topics`: tag có sẵn của nguồn (GitHub topics, arXiv categories, HF tags), chuẩn hóa chữ thường; GIN index.
+- `search_vector`: `tsvector` generated column từ title + description, GIN index. Keyword search chạy bằng Postgres, không cần Elasticsearch.
+- `metric_snapshots`: chỉ ghi khi giá trị đổi. Stars/points/upvotes luôn lưu theo thời gian, không chỉ ghi đè giá trị cuối. Dashboard đọc `source_records.metrics`, không quét chuỗi thời gian.
+- `first_seen_at` dùng cho mục "mới phát hiện" và để đo hệ thống phát hiện sớm hơn nguồn khác bao lâu. Độ mới dữ liệu của mỗi nguồn = `max(last_seen_at)`.
+
+### Quy tắc dedup và liên kết
+
+| Thực thể | `canonical_key` |
+|---|---|
+| GitHub repo | `github:<repo_id>`: id dạng số; không dùng `owner/name` vì đổi tên/chuyển owner sẽ sinh bản trùng và đứt lịch sử |
+| Paper (arXiv, HF Daily Papers) | `arxiv:<id>` bỏ version (`2401.12345v2` → `2401.12345`) |
+| HN post không có URL | `hn:<item_id>` |
+| Còn lại | `url:<url chuẩn hóa>`: https, host chữ thường, bỏ fragment, `utm_*` và dấu `/` cuối |
+
+- Cùng một thực thể → nhiều `source_records` chung 1 document. HN story gắn vào document của URL nó trỏ tới, nên points/comments của story tính cho item đó.
+- `document_relations` chỉ dành cho 2 thực thể khác nhau; `confidence = 1` khi lấy từ ID/URL.
+- Không gộp chỉ vì tiêu đề tương tự.
+
+Liên kết lấy được ngay ở MVP:
+
+| Tín hiệu | Kết quả |
+|---|---|
+| URL của HN story trỏ tới `github.com`, `arxiv.org`, `huggingface.co` | Story gắn vào document đó |
+| HF Daily Papers | Document `arxiv:<id>`, dùng chung với arXiv |
+| Link GitHub trong abstract/comment arXiv | Relation paper → repo (`has_code`) |
+| Tag `arxiv:<id>` của HF model/dataset (Phase 2) | Relation model → paper (`cites`) |
+
+## 6. Trending score
+
+Tính bằng SQL vào materialized view `trending_scores`, refresh sau mỗi refresh job; không cần service riêng.
+
+1. Chỉ số chính: GitHub stars, HN points, HF upvotes.
+2. Δ trong cửa sổ w (24h, 7 ngày) = giá trị hiện tại − giá trị tại mốc now − w. Bản ghi đăng sau mốc đó tính từ 0; repo tạo trước mốc nhưng phát hiện sau mốc thì tính từ snapshot đầu tiên.
+3. Đổi Δ ra percentile p ∈ [0, 1] trong cùng nguồn, cùng cửa sổ.
+4. Điểm document = tổng p cao nhất của mỗi nguồn, nên item mạnh ở nhiều nguồn xếp trên.
+
+## 7. Technology stack
+
+- **Frontend:** Next.js / React.
+- **Backend:** Python, FastAPI, Pydantic, SQLAlchemy, Alembic.
+- **Collection:** httpx, asyncio, feedparser, arxiv, huggingface_hub, openreview-py, Trafilatura.
+- **Processing:** Python.
+- **Orchestration:** Prefect.
+- **Storage:** PostgreSQL (full-text search: `tsvector` + GIN); pgvector ở Phase 3.
+- **Quality & deployment:** pytest, uv, Docker Compose.
+- **Tùy chọn, chỉ thêm khi số liệu cho thấy cần:** Polars/DuckDB, MinIO/S3, Redis/Celery, Kafka.
+
+## 8. Roadmap và tiêu chí MVP
+
+- **Phase 1 (MVP):** GitHub, Hacker News, HF Daily Papers (tra metadata arXiv theo ID); Prefect + workers; snapshot metric từ ngày đầu; dedup bằng `canonical_key`; liên kết theo ID/URL; trending; dashboard có trang trending, filter nguồn/chủ đề/thời gian, keyword search và trang chi tiết hiện các nguồn đã liên kết.
+- **Phase 2:** arXiv theo category, Engineering Blogs, HF models/datasets đã lọc; checkpoint và backfill (arXiv OAI-PMH, GH Archive).
+- **Phase 3:** Semantic search (pgvector), topic clustering, liên kết khi không có ID, AI summary, daily digest, tài khoản người dùng và bản tin cá nhân hóa, OpenReview theo venue.
+
+MVP hoàn thành khi:
+
+- Collector chạy tự động theo lịch; chạy lại không sinh bản trùng.
+- Lịch sử chạy và lỗi xem được trên Prefect.
+- Snapshot metric được ghi từ lần chạy đầu tiên.
+- API truy vấn được theo nguồn, chủ đề, thời gian và từ khóa.
+- Dashboard hiển thị dữ liệu thật đã thu thập, có trang trending và trang chi tiết kèm nguồn liên kết.
+- **Tiêu chí giá trị:** ≥ 30% item trong top 50 trending 7 ngày có ≥ 2 nguồn liên kết (ngưỡng ban đầu, chỉnh sau khi đo).
+
+**Giá trị khác biệt dài hạn:** Cross-source Intelligence — phát hiện một công nghệ mới thông qua nghiên cứu, độ quan tâm cộng đồng, triển khai mã nguồn mở và ứng dụng thực tế; thay vì chỉ tổng hợp tin tức.
