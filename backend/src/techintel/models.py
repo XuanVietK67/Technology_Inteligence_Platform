@@ -81,6 +81,9 @@ class SourceRecord(Base):
     )
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    tracking_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     tracking_stopped_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )

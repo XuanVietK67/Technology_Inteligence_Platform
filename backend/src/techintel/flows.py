@@ -1,0 +1,74 @@
+"""Scheduled GitHub collection with retries on each page or batch."""
+
+from datetime import UTC, datetime, timedelta
+from typing import cast
+
+import httpx
+from prefect import flow, serve, task
+from prefect.cache_policies import NO_CACHE
+from prefect.deployments.runner import RunnerDeployment
+from prefect.tasks import exponential_backoff
+
+from techintel import github
+
+
+@task(
+    retries=3,
+    retry_delay_seconds=exponential_backoff(backoff_factor=10),
+    cache_policy=NO_CACHE,
+)
+def save_search_page(
+    client: httpx.Client,
+    start: datetime,
+    end: datetime,
+    page: int,
+    seen_at: datetime,
+    min_stars: int = 50,
+) -> int:
+    return github.save_search_page(client, start, end, page, seen_at, min_stars)
+
+
+@task(
+    retries=3,
+    retry_delay_seconds=exponential_backoff(backoff_factor=10),
+    cache_policy=NO_CACHE,
+)
+def refresh_batch(client: httpx.Client, node_ids: list[str], seen_at: datetime) -> None:
+    github.refresh_batch(client, node_ids, seen_at)
+
+
+@flow(name="github-discovery")
+def github_discovery(days: int = 30, min_stars: int = 50) -> None:
+    seen_at = datetime.now(UTC)
+    with github.make_client() as client:
+        github.discover(
+            client,
+            seen_at - timedelta(days=days),
+            seen_at,
+            seen_at,
+            min_stars,
+            save_page=save_search_page,
+        )
+
+
+@flow(name="github-refresh")
+def github_refresh(stop_threshold: int = 10) -> int:
+    seen_at = datetime.now(UTC)
+    with github.make_client() as client:
+        return github.refresh(
+            client, seen_at, stop_threshold, refresh_batch=refresh_batch
+        )
+
+
+if __name__ == "__main__":
+    # The synchronous entry point returns deployments rather than coroutines.
+    serve(
+        cast(
+            RunnerDeployment,
+            github_discovery.to_deployment("github-discovery", cron="0 */6 * * *"),
+        ),
+        cast(
+            RunnerDeployment,
+            github_refresh.to_deployment("github-refresh", cron="0 3-21/6 * * *"),
+        ),
+    )
