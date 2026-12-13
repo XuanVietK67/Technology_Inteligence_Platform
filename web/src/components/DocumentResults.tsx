@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   SOURCE_LABELS,
+  TYPE_LABELS,
   type DocumentQuery,
   type DocumentsResult,
 } from "@/lib/api/documents";
@@ -115,18 +116,19 @@ export function DocumentResults({ result, query }: DocumentResultsProps) {
                   )}
                 </div>
 
-                {item.sources.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {item.sources.map((source) => (
-                      <span
-                        key={source}
-                        className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
-                      >
-                        {SOURCE_LABELS[source]}
-                      </span>
-                    ))}
-                  </div>
-                )}
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                    {TYPE_LABELS[item.type]}
+                  </span>
+                  {item.sources.map((source) => (
+                    <span
+                      key={source}
+                      className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                    >
+                      {SOURCE_LABELS[source]}
+                    </span>
+                  ))}
+                </div>
 
                 {item.description !== null && (
                   <p className="text-sm text-neutral-700 dark:text-neutral-300">

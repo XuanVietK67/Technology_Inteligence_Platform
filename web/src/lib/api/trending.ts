@@ -37,6 +37,7 @@ export const TRENDING_SOURCES: readonly {
   { value: "github", label: SOURCE_LABELS.github },
   { value: "hackernews", label: SOURCE_LABELS.hackernews },
   { value: "hf_daily_papers", label: SOURCE_LABELS.hf_daily_papers },
+  { value: "hf_hub", label: SOURCE_LABELS.hf_hub },
 ];
 
 const VALID_WINDOWS = new Set<string>(TRENDING_WINDOWS.map((w) => w.value));

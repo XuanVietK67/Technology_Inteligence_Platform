@@ -24,8 +24,8 @@ trending_scores = table(
 
 
 class TrendingSignal(BaseModel):
-    source: Literal["github", "hackernews", "hf_daily_papers"]
-    metric: Literal["stars", "points", "upvotes"]
+    source: Literal["github", "hackernews", "hf_daily_papers", "hf_hub"]
+    metric: Literal["stars", "points", "upvotes", "likes"]
     delta: int = Field(ge=1)
     percentile: float = Field(gt=0, le=1)
 
@@ -47,7 +47,7 @@ class TrendingPage(BaseModel):
 def list_trending(
     window: Annotated[Literal["24h", "7d"], Query()] = "24h",
     source: Annotated[
-        Literal["github", "hackernews", "hf_daily_papers"] | None, Query()
+        Literal["github", "hackernews", "hf_daily_papers", "hf_hub"] | None, Query()
     ] = None,
     topic: Annotated[str | None, Query(max_length=100)] = None,
     page: Annotated[int, Query(ge=1, le=10000)] = 1,

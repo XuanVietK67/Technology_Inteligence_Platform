@@ -11,7 +11,12 @@ from sqlalchemy.orm import Session
 
 from techintel.models import Checkpoint, Document, MetricSnapshot, SourceRecord
 
-HOME_SOURCE = {"repo": "github", "paper": "arxiv"}
+HOME_SOURCE = {
+    "repo": "github",
+    "paper": "arxiv",
+    "model": "hf_hub",
+    "dataset": "hf_hub",
+}
 
 
 def save_checkpoint(

@@ -3,6 +3,9 @@ import {
   fetchDocument,
   fetchDocuments,
   parseDocumentQuery,
+  DOCUMENT_SOURCES,
+  SOURCE_LABELS,
+  TYPE_LABELS,
   type DocumentDetail,
   type DocumentPage,
 } from "@/lib/api/documents";
@@ -332,7 +335,7 @@ describe("parseDocumentQuery", () => {
     expect(parseDocumentQuery({ q: undefined })).toEqual({});
   });
 
-  it.each(["github", "hackernews", "hf_daily_papers", "arxiv"])(
+  it.each(["github", "hackernews", "hf_daily_papers", "arxiv", "hf_hub"])(
     "keeps valid source %s",
     (source) => {
       expect(parseDocumentQuery({ source })).toEqual({ source });
@@ -364,5 +367,82 @@ describe("parseDocumentQuery", () => {
         published_to: "not-a-date",
       }),
     ).toEqual({ published_from: "2026-01-01", published_to: "not-a-date" });
+  });
+});
+
+describe("HF Hub additions (W1, W2)", () => {
+  it("W1: lists HF Hub last in DOCUMENT_SOURCES and labels it", () => {
+    expect(DOCUMENT_SOURCES.at(-1)).toEqual({
+      value: "hf_hub",
+      label: "HF Hub",
+    });
+    expect(SOURCE_LABELS.hf_hub).toBe("HF Hub");
+  });
+
+  it("W2: exports TYPE_LABELS with the new and old types", () => {
+    expect(TYPE_LABELS).toEqual(
+      expect.objectContaining({
+        repo: "Repository",
+        paper: "Paper",
+        model: "Model",
+        dataset: "Dataset",
+      }),
+    );
+  });
+
+  it("accepts a detail payload with type model, source hf_hub, relation cites", async () => {
+    const hfDetail: DocumentDetail = {
+      ...detail,
+      id: 8,
+      type: "model",
+      sources: ["hf_hub"],
+      records: [
+        {
+          ...detail.records[0]!,
+          source: "hf_hub",
+          external_id: "model:abc",
+          metrics: { downloads: 1234, likes: 56 },
+        },
+      ],
+      relations: [
+        {
+          relation_type: "cites",
+          direction: "outgoing",
+          confidence: 1,
+          document: {
+            id: 7,
+            type: "paper",
+            title: "Paper",
+            description: null,
+            canonical_url: "https://example.com/paper",
+            topics: [],
+            published_at: null,
+            sources: ["arxiv"],
+          },
+        },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(hfDetail)));
+
+    await expect(
+      fetchDocument("8", "http://localhost:8000"),
+    ).resolves.toEqual({ status: "ok", data: hfDetail });
+  });
+
+  it("accepts a page with a model and a dataset item from hf_hub", async () => {
+    const hfPage: DocumentPage = {
+      ...page,
+      items: [
+        { ...page.items[0]!, id: 2, type: "model", sources: ["hf_hub"] },
+        { ...page.items[0]!, id: 3, type: "dataset", sources: ["hf_hub"] },
+      ],
+      total: 2,
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(hfPage)));
+
+    await expect(fetchDocuments({}, "http://localhost:8000")).resolves.toEqual({
+      status: "ok",
+      data: hfPage,
+    });
   });
 });

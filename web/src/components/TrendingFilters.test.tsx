@@ -51,7 +51,7 @@ describe("TrendingFilters", () => {
     ]);
   });
 
-  it("lists the source options in order with their values, without arXiv", () => {
+  it("lists the source options in order with their values, HF Hub last, without arXiv", () => {
     render(<TrendingFilters query={{}} />);
     const options = within(screen.getByLabelText("Source")).getAllByRole(
       "option",
@@ -64,6 +64,7 @@ describe("TrendingFilters", () => {
       ["GitHub", "github"],
       ["Hacker News", "hackernews"],
       ["HF Daily Papers", "hf_daily_papers"],
+      ["HF Hub", "hf_hub"],
     ]);
   });
 
