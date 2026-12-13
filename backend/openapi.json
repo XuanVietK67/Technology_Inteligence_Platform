@@ -38,7 +38,8 @@
                     "github",
                     "hackernews",
                     "hf_daily_papers",
-                    "arxiv"
+                    "arxiv",
+                    "hf_hub"
                   ],
                   "type": "string"
                 },
@@ -219,7 +220,8 @@
                   "enum": [
                     "github",
                     "hackernews",
-                    "hf_daily_papers"
+                    "hf_daily_papers",
+                    "hf_hub"
                   ],
                   "type": "string"
                 },
@@ -339,7 +341,9 @@
               "repo",
               "paper",
               "story",
-              "link"
+              "link",
+              "model",
+              "dataset"
             ],
             "title": "Type"
           },
@@ -388,7 +392,8 @@
                 "github",
                 "hackernews",
                 "hf_daily_papers",
-                "arxiv"
+                "arxiv",
+                "hf_hub"
               ]
             },
             "type": "array",
@@ -459,7 +464,10 @@
         "properties": {
           "relation_type": {
             "type": "string",
-            "const": "has_code",
+            "enum": [
+              "has_code",
+              "cites"
+            ],
             "title": "Relation Type"
           },
           "direction": {
@@ -499,7 +507,9 @@
               "repo",
               "paper",
               "story",
-              "link"
+              "link",
+              "model",
+              "dataset"
             ],
             "title": "Type"
           },
@@ -548,7 +558,8 @@
                 "github",
                 "hackernews",
                 "hf_daily_papers",
-                "arxiv"
+                "arxiv",
+                "hf_hub"
               ]
             },
             "type": "array",
@@ -610,7 +621,8 @@
               "github",
               "hackernews",
               "hf_daily_papers",
-              "arxiv"
+              "arxiv",
+              "hf_hub"
             ],
             "title": "Source"
           },
@@ -664,7 +676,9 @@
               "repo",
               "paper",
               "story",
-              "link"
+              "link",
+              "model",
+              "dataset"
             ],
             "title": "Type"
           },
@@ -713,7 +727,8 @@
                 "github",
                 "hackernews",
                 "hf_daily_papers",
-                "arxiv"
+                "arxiv",
+                "hf_hub"
               ]
             },
             "type": "array",
@@ -793,7 +808,8 @@
             "enum": [
               "github",
               "hackernews",
-              "hf_daily_papers"
+              "hf_daily_papers",
+              "hf_hub"
             ],
             "title": "Source"
           },
@@ -802,7 +818,8 @@
             "enum": [
               "stars",
               "points",
-              "upvotes"
+              "upvotes",
+              "likes"
             ],
             "title": "Metric"
           },

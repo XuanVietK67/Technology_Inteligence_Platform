@@ -19,12 +19,18 @@ M = timedelta(minutes=1)
 H = timedelta(hours=1)
 D = timedelta(days=1)
 
-METRIC = {"github": "stars", "hackernews": "points", "hf_daily_papers": "upvotes"}
+METRIC = {
+    "github": "stars",
+    "hackernews": "points",
+    "hf_daily_papers": "upvotes",
+    "hf_hub": "likes",
+}
 TYPE = {
     "github": "repo",
     "hackernews": "story",
     "hf_daily_papers": "paper",
     "arxiv": "paper",
+    "hf_hub": "model",
 }
 
 
@@ -45,6 +51,8 @@ def _posted(source: str, at: datetime) -> dict[str, Any]:
         return {"created_at": _iso(at)}
     if source == "hackernews":
         return {"time": int(at.timestamp())}
+    if source == "hf_hub":
+        return {"createdAt": at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")}
     return {"paper": {"submittedOnDailyAt": _iso(at)}}
 
 
@@ -280,6 +288,59 @@ def test_t1_only_the_primary_metric_of_github_hn_and_hf_counts() -> None:
     assert _deltas("7d") == {stopped: {"hf_daily_papers": 5}}
 
 
+def test_t1_hf_hub_counts_likes_and_ignores_downloads() -> None:
+    now = _now()
+    old = now - 60 * D
+    grew = _seed(
+        "hf_hub",
+        "model:1",
+        [
+            (now - 2 * D, {"likes": 10, "downloads": 100}),
+            (now, {"likes": 25, "downloads": 900}),
+        ],
+        posted=old,
+    )
+    _seed(
+        "hf_hub",
+        "model:2",
+        [
+            (now - 2 * D, {"likes": 5, "downloads": 1}),
+            (now, {"likes": 5, "downloads": 99}),
+        ],
+        posted=old,
+    )
+    # Created inside both windows: counts from zero (createdAt is the posted time).
+    fresh = _seed(
+        "hf_hub",
+        "dataset:3",
+        [(now - H, {"likes": 4, "downloads": 0})],
+        posted=now - 3 * H,
+    )
+
+    trending.refresh()
+
+    expected = {
+        grew: {
+            "hf_hub": {
+                "source": "hf_hub",
+                "metric": "likes",
+                "delta": 15,
+                "percentile": approx(1.0),
+            }
+        },
+        fresh: {
+            "hf_hub": {
+                "source": "hf_hub",
+                "metric": "likes",
+                "delta": 4,
+                "percentile": approx(0.5),
+            }
+        },
+    }
+    assert _signals("24h") == expected
+    assert _signals("7d") == expected
+
+
 # T3 — percentile
 
 
@@ -401,6 +462,7 @@ FLOWS = [
     ("github_refresh", "github", "refresh", 1),
     ("hackernews_collect", "hackernews", "collect", 2),
     ("hf_papers_collect", "huggingface", "collect", 3),
+    ("hf_hub_collect", "hf_hub", "collect", 3),
 ]
 
 

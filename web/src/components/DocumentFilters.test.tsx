@@ -47,7 +47,7 @@ describe("DocumentFilters", () => {
     expect(to).toHaveAttribute("type", "date");
   });
 
-  it("lists the five source options in order with their values", () => {
+  it("lists the six source options (HF Hub last) in order with their values", () => {
     render(<DocumentFilters query={{}} />);
     const options = within(screen.getByLabelText("Source")).getAllByRole(
       "option",
@@ -61,6 +61,7 @@ describe("DocumentFilters", () => {
       ["Hacker News", "hackernews"],
       ["HF Daily Papers", "hf_daily_papers"],
       ["arXiv", "arxiv"],
+      ["HF Hub", "hf_hub"],
     ]);
   });
 

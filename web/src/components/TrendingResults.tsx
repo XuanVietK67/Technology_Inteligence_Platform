@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SOURCE_LABELS } from "@/lib/api/documents";
+import { SOURCE_LABELS, TYPE_LABELS } from "@/lib/api/documents";
 import type {
   TrendingQuery,
   TrendingResult,
@@ -17,6 +17,7 @@ const SINGULAR_METRICS: Record<TrendingSignal["metric"], string> = {
   stars: "star",
   points: "point",
   upvotes: "upvote",
+  likes: "like",
 };
 
 function formatSignal(signal: TrendingSignal): string {
@@ -124,6 +125,20 @@ export function TrendingResults({ result, query }: TrendingResultsProps) {
                       <time dateTime={publishedDate}>{publishedDate}</time>
                     )}
                   </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                    {TYPE_LABELS[item.type]}
+                  </span>
+                  {item.sources.map((source) => (
+                    <span
+                      key={source}
+                      className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                    >
+                      {SOURCE_LABELS[source]}
+                    </span>
+                  ))}
                 </div>
 
                 {item.signals.length > 0 && (
