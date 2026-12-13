@@ -82,6 +82,7 @@ Tổng khoảng 10 ngày làm việc. Mốc #10 sớm nhất là 7 ngày sau khi
 - Discovery 15 phút/lần lấy top 500 story (Firebase API); refresh points và comments trong 48h đầu sau khi đăng.
 - Gắn story vào document theo URL: `github.com` đi qua resolver ở #3, `arxiv.org` và `huggingface.co/papers` thành `arxiv:<id>`, còn lại thành `url:`. Story không có URL thành `hn:<id>`.
 - Giới hạn concurrency, vì Firebase không công bố rate limit.
+- Các file tạo mới: `backend/src/techintel/hackernews.py`, `backend/tests/test_hackernews.py`; cập nhật `backend/src/techintel/flows.py` với flow/deployment `hackernews-collect` mỗi 15 phút, README và spec mục 2.
 
 **Xong khi:** story trỏ tới một repo đã có trong DB được gắn vào đúng document của repo đó.
 

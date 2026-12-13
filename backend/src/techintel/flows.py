@@ -1,4 +1,4 @@
-"""Scheduled GitHub collection with retries on each page or batch."""
+"""Scheduled GitHub and Hacker News collection."""
 
 from datetime import UTC, datetime, timedelta
 from typing import cast
@@ -9,7 +9,7 @@ from prefect.cache_policies import NO_CACHE
 from prefect.deployments.runner import RunnerDeployment
 from prefect.tasks import exponential_backoff
 
-from techintel import github
+from techintel import github, hackernews
 
 
 @task(
@@ -60,6 +60,13 @@ def github_refresh(stop_threshold: int = 10) -> int:
         )
 
 
+@flow(name="hackernews-collect")
+def hackernews_collect() -> int:
+    seen_at = datetime.now(UTC)
+    with hackernews.make_client() as hn_client, github.make_client() as github_client:
+        return hackernews.collect(hn_client, github_client, seen_at)
+
+
 if __name__ == "__main__":
     # The synchronous entry point returns deployments rather than coroutines.
     serve(
@@ -70,5 +77,9 @@ if __name__ == "__main__":
         cast(
             RunnerDeployment,
             github_refresh.to_deployment("github-refresh", cron="0 3-21/6 * * *"),
+        ),
+        cast(
+            RunnerDeployment,
+            hackernews_collect.to_deployment("hackernews-collect", cron="*/15 * * * *"),
         ),
     )
