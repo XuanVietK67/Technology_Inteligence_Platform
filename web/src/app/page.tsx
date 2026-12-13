@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ApiStatus } from "@/components/ApiStatus";
@@ -18,6 +19,12 @@ export default function HomePage() {
       <Suspense fallback={null}>
         <LiveApiStatus />
       </Suspense>
+      <Link
+        href="/documents"
+        className="text-sm font-medium underline-offset-4 hover:underline"
+      >
+        Browse documents
+      </Link>
     </main>
   );
 }

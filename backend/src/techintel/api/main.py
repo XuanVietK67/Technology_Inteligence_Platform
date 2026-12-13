@@ -9,8 +9,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from techintel import db
+from techintel.api.documents import router as documents_router
 
 app = FastAPI(title="Technology Intelligence Platform", version="0.1.0")
+app.include_router(documents_router)
 
 
 class HealthResponse(BaseModel):

@@ -1,0 +1,122 @@
+"""Document search API contract."""
+
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import func, literal, select
+from sqlalchemy.sql.elements import ColumnElement
+
+from techintel import db
+from techintel.models import Document, SourceRecord
+
+router = APIRouter()
+
+
+class DocumentSummary(BaseModel):
+    id: int
+    type: Literal["repo", "paper", "story", "link"]
+    title: str
+    description: str | None
+    canonical_url: str
+    topics: list[str]
+    published_at: datetime | None
+    sources: list[Literal["github", "hackernews", "hf_daily_papers", "arxiv"]]
+
+
+class DocumentPage(BaseModel):
+    items: list[DocumentSummary]
+    total: int
+    page: int
+    page_size: int
+
+
+@router.get("/documents", response_model=DocumentPage)
+def list_documents(
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    source: Annotated[
+        Literal["github", "hackernews", "hf_daily_papers", "arxiv"] | None, Query()
+    ] = None,
+    topic: Annotated[str | None, Query(max_length=100)] = None,
+    published_from: Annotated[date | None, Query()] = None,
+    published_to: Annotated[date | None, Query()] = None,
+    page: Annotated[int, Query(ge=1, le=10000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> DocumentPage:
+    if published_from and published_to and published_from > published_to:
+        raise HTTPException(
+            status_code=422, detail="published_from must not be after published_to"
+        )
+
+    q = q.replace("\x00", "").strip() if q is not None else ""
+    topic = topic.replace("\x00", "").strip().lower() if topic is not None else ""
+    filters: list[ColumnElement[bool]] = []
+    statement = select(
+        Document.id,
+        Document.type,
+        Document.title,
+        Document.description,
+        Document.canonical_url,
+        Document.topics,
+        Document.published_at,
+    )
+    if q:
+        query = func.websearch_to_tsquery("english", q)
+        filters.append(Document.search_vector.bool_op("@@")(query))
+        statement = statement.order_by(
+            func.ts_rank(Document.search_vector, query).desc()
+        )
+    if source:
+        filters.append(
+            select(SourceRecord.id)
+            .where(
+                SourceRecord.document_id == Document.id,
+                SourceRecord.source == source,
+            )
+            .exists()
+        )
+    if topic:
+        filters.append(Document.topics.contains([topic]))
+    if published_from:
+        filters.append(
+            Document.published_at >= datetime.combine(published_from, time.min, UTC)
+        )
+    if published_to:
+        # Add the day in Postgres so date.max remains a valid inclusive bound.
+        filters.append(
+            Document.published_at
+            < literal(datetime.combine(published_to, time.min, UTC)) + timedelta(days=1)
+        )
+
+    statement = (
+        statement.where(*filters)
+        .order_by(Document.published_at.desc().nulls_last(), Document.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    with db.SessionLocal() as session:
+        total = session.scalar(
+            select(func.count()).select_from(Document).where(*filters)
+        )
+        rows = session.execute(statement).mappings().all()
+        sources: dict[int, list[str]] = {row.id: [] for row in rows}
+        if sources:
+            source_rows = session.execute(
+                select(SourceRecord.document_id, SourceRecord.source)
+                .where(SourceRecord.document_id.in_(sources))
+                .distinct()
+                .order_by(SourceRecord.source)
+            )
+            for document_id, document_source in source_rows:
+                sources[document_id].append(document_source)
+
+        return DocumentPage(
+            items=[
+                DocumentSummary.model_validate({**row, "sources": sources[row.id]})
+                for row in rows
+            ],
+            total=total or 0,
+            page=page,
+            page_size=page_size,
+        )

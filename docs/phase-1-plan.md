@@ -70,7 +70,7 @@ Tổng khoảng 10 ngày làm việc. Mốc #10 sớm nhất là 7 ngày sau khi
 ### 4. Deploy lên Coolify
 
 - Tạo resource loại Docker Compose từ repo public; gắn webhook để tự deploy mỗi khi push lên `main`.
-- Các service: `postgres` (có volume và backup định kỳ), `prefect-server`, `worker`, `api`. Service `web` thêm ở #7.
+- Các service: `postgres` (có volume và backup định kỳ), `prefect-server`, `worker`, `api`, `web`.
 - `alembic upgrade head` chạy trước khi `api` và `worker` khởi động.
 - Prefect server mặc định không có auth: bật basic auth (`PREFECT_SERVER_API_AUTH_STRING`), hoặc không mở domain public cho Prefect UI.
 - Secrets (`GITHUB_TOKEN`, mật khẩu DB) đặt trong Coolify, không đưa vào repo.
@@ -97,7 +97,6 @@ Tổng khoảng 10 ngày làm việc. Mốc #10 sớm nhất là 7 ngày sau khi
 
 - API `GET /documents`: filter theo nguồn, topic, khoảng thời gian (`published_at`), từ khóa (`search_vector`), có phân trang.
 - Web: trang danh sách có ô tìm kiếm và các filter.
-- Thêm service `web` vào Coolify.
 
 **Xong khi:** tìm được dữ liệu thật trên server theo từng filter.
 
