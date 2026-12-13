@@ -5,7 +5,7 @@ export type HealthResponse =
 
 export type ApiStatusValue = "ok" | "down";
 
-const DEFAULT_API_URL = "http://localhost:8000";
+export const DEFAULT_API_URL = "http://localhost:8000";
 const DEFAULT_TIMEOUT_MS = 3000;
 
 function isHealthResponse(value: unknown): value is HealthResponse {

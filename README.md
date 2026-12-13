@@ -44,6 +44,7 @@ upsert the same records and write metric snapshots only when values change.
 Copy `web/.env.example` to `web/.env`, then from `web/` run `npm ci` and
 `npm run dev`. Open http://localhost:3000. The server fetches the API on every
 request using `API_URL` (default `http://localhost:8000`).
+`GET /documents` supports search, source, topic and date filters with pagination, available on the web app's `/documents` page.
 
 ## Checks
 
