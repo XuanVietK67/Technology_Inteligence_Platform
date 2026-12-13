@@ -1,4 +1,4 @@
-"""Scheduled GitHub and Hacker News collection."""
+"""Scheduled GitHub, Hacker News, and HF Daily Papers collection."""
 
 from datetime import UTC, datetime, timedelta
 from typing import cast
@@ -9,7 +9,7 @@ from prefect.cache_policies import NO_CACHE
 from prefect.deployments.runner import RunnerDeployment
 from prefect.tasks import exponential_backoff
 
-from techintel import github, hackernews
+from techintel import arxiv, github, hackernews, huggingface
 
 
 @task(
@@ -67,6 +67,17 @@ def hackernews_collect() -> int:
         return hackernews.collect(hn_client, github_client, seen_at)
 
 
+@flow(name="hf-papers-collect")
+def hf_papers_collect() -> int:
+    seen_at = datetime.now(UTC)
+    with (
+        huggingface.make_client() as hf_client,
+        arxiv.make_client() as arxiv_client,
+        github.make_client() as github_client,
+    ):
+        return huggingface.collect(hf_client, arxiv_client, github_client, seen_at)
+
+
 if __name__ == "__main__":
     # The synchronous entry point returns deployments rather than coroutines.
     serve(
@@ -81,5 +92,9 @@ if __name__ == "__main__":
         cast(
             RunnerDeployment,
             hackernews_collect.to_deployment("hackernews-collect", cron="*/15 * * * *"),
+        ),
+        cast(
+            RunnerDeployment,
+            hf_papers_collect.to_deployment("hf-papers-collect", cron="30 */4 * * *"),
         ),
     )
