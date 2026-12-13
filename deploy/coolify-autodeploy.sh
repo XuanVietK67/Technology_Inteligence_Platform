@@ -10,6 +10,6 @@ previous_sha=""
 [[ ! -f "$state_file" ]] || previous_sha=$(cat "$state_file")
 if [[ "$sha" != "$previous_sha" ]]; then
   mkdir -p "$(dirname "$state_file")"
-  curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID"
+  curl -fsS -X POST -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID"
   printf '%s\n' "$sha" > "$state_file"
 fi

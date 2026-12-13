@@ -88,7 +88,15 @@ the repository file could recreate them with empty passwords and no routing.
 Auto-deploy uses polling because this server is Tailscale-only behind NAT;
 GitHub cannot reach a webhook. Create `$HOME/techintel-secrets/coolify.env`
 outside the repository (directory mode 700, file mode 600) with `COOLIFY_TOKEN`
-(a Coolify API token) and `COOLIFY_APP_UUID` (the resource UUID). Optionally set
+(a Coolify API token) and `COOLIFY_APP_UUID` (the resource UUID):
+
+```sh
+COOLIFY_TOKEN='<id>|<secret>'
+COOLIFY_APP_UUID='<uuid>'
+```
+
+The single quotes are required: the script sources this file, and an unquoted
+`|` in a token is interpreted as a shell pipe. Optionally set
 `COOLIFY_URL`; it defaults to `http://127.0.0.1:8000`, Coolify's host API port.
 Install the script on the host:
 
@@ -99,7 +107,8 @@ mkdir -p "$HOME/.local/state"
 
 Add this line with `crontab -e` for the user who owns that secrets file. Cron
 runs in UTC on this server; polling checks `main` every five minutes and requests
-a deploy when its SHA differs from `$HOME/.local/state/techintel-autodeploy.sha`:
+a deploy via POST `/api/v1/deploy` when its SHA differs from
+`$HOME/.local/state/techintel-autodeploy.sha`:
 
 ```cron
 */5 * * * * $HOME/.local/bin/techintel-autodeploy >> $HOME/.local/state/techintel-autodeploy.log 2>&1
