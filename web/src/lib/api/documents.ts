@@ -58,7 +58,9 @@ function isDocumentPage(value: unknown): value is DocumentPage {
   );
 }
 
-function firstTrimmed(value: string | string[] | undefined): string | undefined {
+export function firstTrimmed(
+  value: string | string[] | undefined,
+): string | undefined {
   const raw = Array.isArray(value) ? value[0] : value;
   if (typeof raw !== "string") {
     return undefined;

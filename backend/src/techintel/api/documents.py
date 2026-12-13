@@ -1,11 +1,13 @@
 """Document search API contract."""
 
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import func, literal, select
+from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from techintel import db
@@ -30,6 +32,23 @@ class DocumentPage(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+def document_sources(
+    session: Session, document_ids: Iterable[int]
+) -> dict[int, list[str]]:
+    """Fetch all distinct sources in the same order for each document on a page."""
+    sources: dict[int, list[str]] = {document_id: [] for document_id in document_ids}
+    if sources:
+        source_rows = session.execute(
+            select(SourceRecord.document_id, SourceRecord.source)
+            .where(SourceRecord.document_id.in_(sources))
+            .distinct()
+            .order_by(SourceRecord.source)
+        )
+        for document_id, document_source in source_rows:
+            sources[document_id].append(document_source)
+    return sources
 
 
 @router.get("/documents", response_model=DocumentPage)
@@ -100,16 +119,7 @@ def list_documents(
             select(func.count()).select_from(Document).where(*filters)
         )
         rows = session.execute(statement).mappings().all()
-        sources: dict[int, list[str]] = {row.id: [] for row in rows}
-        if sources:
-            source_rows = session.execute(
-                select(SourceRecord.document_id, SourceRecord.source)
-                .where(SourceRecord.document_id.in_(sources))
-                .distinct()
-                .order_by(SourceRecord.source)
-            )
-            for document_id, document_source in source_rows:
-                sources[document_id].append(document_source)
+        sources = document_sources(session, (row.id for row in rows))
 
         return DocumentPage(
             items=[

@@ -9,7 +9,7 @@ from prefect.cache_policies import NO_CACHE
 from prefect.deployments.runner import RunnerDeployment
 from prefect.tasks import exponential_backoff
 
-from techintel import arxiv, github, hackernews, huggingface
+from techintel import arxiv, github, hackernews, huggingface, trending
 
 
 @task(
@@ -49,22 +49,27 @@ def github_discovery(days: int = 30, min_stars: int = 50) -> None:
             min_stars,
             save_page=save_search_page,
         )
+    trending.refresh()
 
 
 @flow(name="github-refresh")
 def github_refresh(stop_threshold: int = 10) -> int:
     seen_at = datetime.now(UTC)
     with github.make_client() as client:
-        return github.refresh(
+        result = github.refresh(
             client, seen_at, stop_threshold, refresh_batch=refresh_batch
         )
+    trending.refresh()
+    return result
 
 
 @flow(name="hackernews-collect")
 def hackernews_collect() -> int:
     seen_at = datetime.now(UTC)
     with hackernews.make_client() as hn_client, github.make_client() as github_client:
-        return hackernews.collect(hn_client, github_client, seen_at)
+        result = hackernews.collect(hn_client, github_client, seen_at)
+    trending.refresh()
+    return result
 
 
 @flow(name="hf-papers-collect")
@@ -75,7 +80,9 @@ def hf_papers_collect() -> int:
         arxiv.make_client() as arxiv_client,
         github.make_client() as github_client,
     ):
-        return huggingface.collect(hf_client, arxiv_client, github_client, seen_at)
+        result = huggingface.collect(hf_client, arxiv_client, github_client, seen_at)
+    trending.refresh()
+    return result
 
 
 if __name__ == "__main__":
