@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Trending */
+        get: operations["list_trending_trending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -88,6 +105,65 @@ export interface components {
              */
             status: "ok" | "error";
         };
+        /** TrendingItem */
+        TrendingItem: {
+            /** Id */
+            id: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "repo" | "paper" | "story" | "link";
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            /** Canonical Url */
+            canonical_url: string;
+            /** Topics */
+            topics: string[];
+            /** Published At */
+            published_at: string | null;
+            /** Sources */
+            sources: ("github" | "hackernews" | "hf_daily_papers" | "arxiv")[];
+            /** Score */
+            score: number;
+            /** Signals */
+            signals: components["schemas"]["TrendingSignal"][];
+        };
+        /** TrendingPage */
+        TrendingPage: {
+            /**
+             * Window
+             * @enum {string}
+             */
+            window: "24h" | "7d";
+            /** Items */
+            items: components["schemas"]["TrendingItem"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** TrendingSignal */
+        TrendingSignal: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "github" | "hackernews" | "hf_daily_papers";
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "stars" | "points" | "upvotes";
+            /** Delta */
+            delta: number;
+            /** Percentile */
+            percentile: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -134,6 +210,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_trending_trending_get: {
+        parameters: {
+            query?: {
+                window?: "24h" | "7d";
+                source?: ("github" | "hackernews" | "hf_daily_papers") | null;
+                topic?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendingPage"];
                 };
             };
             /** @description Validation Error */

@@ -4,21 +4,11 @@ import {
   type DocumentQuery,
   type DocumentsResult,
 } from "@/lib/api/documents";
+import { formatUtcDate } from "@/lib/format";
 
 export interface DocumentResultsProps {
   result: DocumentsResult;
   query: DocumentQuery;
-}
-
-function formatUtcDate(iso: string | null): string | null {
-  if (!iso) {
-    return null;
-  }
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return null;
-  }
-  return parsed.toISOString().slice(0, 10);
 }
 
 function buildTopicHref(topic: string): string {

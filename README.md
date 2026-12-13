@@ -53,6 +53,12 @@ Copy `web/.env.example` to `web/.env`, then from `web/` run `npm ci` and
 `npm run dev`. Open http://localhost:3000. The server fetches the API on every
 request using `API_URL` (default `http://localhost:8000`).
 `GET /documents` supports search, source, topic and date filters with pagination, available on the web app's `/documents` page.
+`GET /trending?window=24h|7d` ranks documents by growth over the selected window
+(default `24h`), with source and topic filters and pagination; the web page is
+`/trending`. Source filters select matching documents while retaining all their
+signals and their full score. The `trending_scores` materialized view refreshes
+at the end of each of the four collection flows, after their clients close.
+New collection data appears in trending after the next successful refresh.
 
 ## Deploy (Coolify)
 

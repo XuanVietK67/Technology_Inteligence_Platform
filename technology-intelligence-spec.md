@@ -189,12 +189,20 @@ Liên kết lấy được ngay ở MVP:
 
 ## 6. Trending score
 
-Tính bằng SQL vào materialized view `trending_scores`, refresh sau mỗi refresh job; không cần service riêng.
+Tính bằng SQL vào materialized view `trending_scores`, có dữ liệu ngay khi migration tạo view và unique index `(period, document_id)` để refresh đồng thời; không cần service riêng.
 
-1. Chỉ số chính: GitHub stars, HN points, HF upvotes.
-2. Δ trong cửa sổ w (24h, 7 ngày) = giá trị hiện tại − giá trị tại mốc now − w. Bản ghi đăng sau mốc đó tính từ 0; repo tạo trước mốc nhưng phát hiện sau mốc thì tính từ snapshot đầu tiên.
-3. Đổi Δ ra percentile p ∈ [0, 1] trong cùng nguồn, cùng cửa sổ.
-4. Điểm document = tổng p cao nhất của mỗi nguồn, nên item mạnh ở nhiều nguồn xếp trên.
+1. Chỉ số chính: `github` → `stars`, `hackernews` → `points`, `hf_daily_papers` → `upvotes`. Bỏ nguồn khác, metric khác và record thiếu metric chính hoặc metric không phải số. Trạng thái dừng theo dõi không ảnh hưởng.
+2. Δ trong cửa sổ w (`24h`, `7d`) = giá trị hiện tại trong `source_records.metrics` − baseline tại mốc t = `now()` lúc refresh − w. Xét baseline theo thứ tự:
+   - Thời điểm đăng > t: baseline = 0, kể cả khi không có snapshot. Thời điểm đăng lấy từ metadata theo nguồn: GitHub `created_at` (ISO), HN `time` (unix giây dạng số), HF `paper.submittedOnDailyAt` (ISO). Thiếu hoặc không hợp lệ thì coi là NULL và xét snapshot; ISO chỉ ép kiểu khi khớp `^\d{4}-\d\d-\d\d` và hợp lệ, HN chỉ khi JSON là số. Dữ liệu nguồn không được làm refresh lỗi.
+   - Có snapshot tại hoặc trước t: baseline = giá trị snapshot mới nhất ≤ t.
+   - Không có snapshot ≤ t: baseline = snapshot sớm nhất, áp dụng cho mọi nguồn phát hiện sau mốc, không chỉ repo.
+   - Không có snapshot nào và không thuộc trường hợp đăng sau mốc: Δ = 0.
+3. Chỉ giữ record có Δ > 0. Percentile p = `cume_dist()` theo Δ tăng dần trong cùng nguồn, cùng cửa sổ: số record có Δ ≤ Δ của nó chia cho tổng số record có Δ > 0. Δ bằng nhau cùng p, p ∈ (0, 1]. Chấp nhận việc nguồn ít record tăng trưởng cho p cao dễ dãi: một record thì p = 1.
+4. Mỗi document và cửa sổ lấy record có p cao nhất của mỗi nguồn (hòa thì id record nhỏ nhất), điểm = tổng các p đó; không có Δ > 0 thì không có dòng. `signals` gồm `{source, metric, delta, percentile}` của các record được chọn, sắp theo nguồn.
+5. Gọi `trending.refresh()` sau khi đóng client ở cuối cả bốn flow `github-discovery`, `github-refresh`, `hackernews-collect`, `hf-papers-collect`: chạy `REFRESH MATERIALIZED VIEW CONCURRENTLY trending_scores` rồi commit. Collector lỗi thì không refresh; refresh lỗi thì flow lỗi. Hai lần refresh đồng thời chờ nhau qua lock EXCLUSIVE. Dữ liệu mới chỉ xuất hiện trong trending sau lần refresh tiếp theo.
+6. API `GET /trending?window=24h|7d` (mặc định `24h`) lọc theo nguồn signal và topic chuẩn hóa như `/documents`, phân trang, sắp theo điểm giảm dần rồi document id giảm dần. Lọc nguồn vẫn giữ điểm và signals của mọi nguồn; `sources` liệt kê mọi nguồn của document.
+
+Migration đổi cột `source_records`/`metric_snapshots` mà view dùng phải drop và tạo lại view.
 
 ## 7. Technology stack
 

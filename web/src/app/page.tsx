@@ -19,12 +19,20 @@ export default function HomePage() {
       <Suspense fallback={null}>
         <LiveApiStatus />
       </Suspense>
-      <Link
-        href="/documents"
-        className="text-sm font-medium underline-offset-4 hover:underline"
-      >
-        Browse documents
-      </Link>
+      <div className="flex items-center gap-4">
+        <Link
+          href="/documents"
+          className="text-sm font-medium underline-offset-4 hover:underline"
+        >
+          Browse documents
+        </Link>
+        <Link
+          href="/trending"
+          className="text-sm font-medium underline-offset-4 hover:underline"
+        >
+          View trending
+        </Link>
+      </div>
     </main>
   );
 }

@@ -107,6 +107,7 @@ Tổng khoảng 10 ngày làm việc. Mốc #10 sớm nhất là 7 ngày sau khi
 - Materialized view `trending_scores` theo spec mục 6: Δ 24h và 7 ngày, percentile trong từng nguồn, điểm document là tổng p cao nhất của mỗi nguồn.
 - Refresh view ở cuối mỗi refresh flow.
 - API `GET /trending?window=24h|7d`; web có trang trending, filter theo nguồn và topic.
+- Các file backend tạo mới: `backend/migrations/versions/b82dc3710e69_trending_scores.py`, `backend/src/techintel/trending.py`, `backend/src/techintel/api/trending.py`; cập nhật `backend/src/techintel/flows.py`, `backend/src/techintel/api/{documents,main}.py`, `backend/openapi.json`, README và spec mục 6. Test quy tắc T1–T6 tại `backend/tests/test_trending.py`.
 
 **Xong khi:** có test cho các quy tắc Δ ở spec mục 6 (bản ghi đăng sau mốc tính từ 0; repo phát hiện sau mốc tính từ snapshot đầu tiên).
 
