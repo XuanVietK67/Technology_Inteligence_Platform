@@ -18,7 +18,7 @@
 | Nguồn | Phase | Phương thức thu thập | Dữ liệu chính | Chu kỳ | Thời gian theo dõi metric |
 |---|---|---|---|---|---|
 | GitHub | 1 | [Search API](https://docs.github.com/en/rest/search/search) để discovery; GraphQL để refresh (~100 repo/request) | Repo, topics, stars, forks | 6h discovery / 6h refresh | Đến khi Δstars 7 ngày < 10 (ngưỡng cấu hình, mặc định 10); chỉ xét sau ≥ 7 ngày theo dõi |
-| Hacker News | 1 | [Firebase API](https://github.com/HackerNews/API); Algolia cho lịch sử | Stories, URL, points, comments | 15 phút | 48h đầu sau khi đăng |
+| Hacker News | 1 | [Firebase API](https://github.com/HackerNews/API), tối đa top 500 story để discovery | Stories, URL, metrics `points`/`comments` | 15 phút | Chỉ ghi story đăng chưa đủ 48h; dừng theo dõi khi đủ 48h |
 | HF Daily Papers | 1 | [huggingface_hub SDK](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api) | arXiv ID, upvotes, comments | 2–6h | 7 ngày |
 | arXiv | 1: tra theo ID · 2: theo category | API (`id_list`); [RSS](https://info.arxiv.org/help/rss.html) theo category; OAI-PMH cho backfill | Abstract, authors, categories, comment | Tra ID: khi có paper mới từ HF · Category: 1 lần/ngày sau giờ công bố (CN–T5) | Không có metric |
 | HF models/datasets | 2 | huggingface_hub SDK | Model, dataset, likes, downloads, tag `arxiv:` | 24h | Khi còn trong top |
@@ -42,12 +42,23 @@ refresh; discovery vẫn cập nhật repo đã dừng nếu repo còn trong c�
 
 Ưu tiên API/SDK/RSS chính thức; chỉ scraping khi cần và được phép. GH Archive (Phase 2) dùng để backfill lịch sử GitHub.
 
+Hacker News: mỗi lần chạy lấy hợp của tối đa 500 ID từ top stories và các story
+đang theo dõi, khử trùng ID trước khi fetch. Chỉ ghi item khác null, có
+`type = story`, không `dead`/`deleted`, có title khác rỗng và có `time` mới hơn
+now − 48h. Story đã rời top vẫn được refresh trong cửa sổ này; cuối mỗi lần chạy,
+đặt `tracking_stopped_at` cho record Hacker News đang theo dõi có `metadata.time`
+≤ now − 48h. Record thiếu `metadata.time` giữ nguyên; record đã dừng không fetch lại.
+Metrics lưu `points` từ `score`, `comments` từ `descendants`, thiếu trường thì bằng 0.
+Chỉ nhận diện URL và gọi GitHub resolver khi thấy story lần đầu hoặc URL thay đổi;
+URL không đổi thì dùng lại canonical key của document đã gắn, kể cả fallback `url:`
+khi repo trả 404/451.
+
 ### Phạm vi dữ liệu và khối lượng ước tính
 
 | Nguồn | Phạm vi thu thập ban đầu | Đang theo dõi |
 |---|---|---|
 | GitHub | Repo tạo trong 30 ngày gần nhất có ≥ 50 stars, cộng repo được nhắc trên HN/HF/arXiv | ~5.000 repo |
-| Hacker News | Top 500 stories | ~500 story |
+| Hacker News | Top 500 stories, chỉ ghi story đăng chưa đủ 48h | ~500 story (ước tính); tiếp tục refresh khi rời top, dừng sau 48h |
 | HF Daily Papers | Toàn bộ (vài chục bài/ngày) | ~200 paper |
 | arXiv (Phase 2) | cs.AI, cs.LG, cs.CL, cs.CV, cs.SE, stat.ML | Hàng trăm paper mới/ngày |
 | HF models/datasets (Phase 2) | Top 1.000 theo likes/downloads, cộng repo có tag `arxiv:` | ~1.000–2.000 |
