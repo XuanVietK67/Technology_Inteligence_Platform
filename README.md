@@ -22,11 +22,11 @@ uv run uvicorn techintel.api.main:app --reload
 
 `GET http://localhost:8000/health` checks Postgres and returns
 `{"status":"ok"}` (200) or `{"status":"error"}` (503).
-Prefect is available at http://localhost:4200. The migrations define the four tables
-`documents`, `source_records`, `metric_snapshots` and `document_relations`, with key
-normalization and upsert helpers in `techintel`.
+Prefect is available at http://localhost:4200. The migrations define the five tables
+`documents`, `source_records`, `metric_snapshots`, `document_relations` and
+`checkpoints`, with key normalization and upsert helpers in `techintel`.
 
-To run the GitHub, Hacker News and HF Daily Papers collectors, add `GITHUB_TOKEN`
+To run the GitHub, Hacker News, HF Daily Papers and arXiv collectors, add `GITHUB_TOKEN`
 to `backend/.env`, apply the migrations above, then from `backend/` run:
 
 ```sh
@@ -34,7 +34,7 @@ export PREFECT_API_URL=http://localhost:4200/api
 uv run python -m techintel.flows
 ```
 
-Keep this process running to serve all four deployments. GitHub discovery runs
+Keep this process running to serve all five deployments. GitHub discovery runs
 every six hours at 00:00, 06:00, 12:00 and 18:00 UTC; refresh runs at 03:00, 09:00,
 15:00 and 21:00 UTC. The `hackernews-collect` deployment runs every 15 minutes and shares
 `GITHUB_TOKEN` for resolving GitHub repository URLs. It discovers up to 500 top
@@ -43,6 +43,12 @@ posting. The `hf-papers-collect` deployment runs every four hours at minute 30 U
 (`30 */4 * * *`) and shares `GITHUB_TOKEN` for GitHub repository resolution. It
 collects seven UTC days of upvotes and comments, enriches new papers through
 arXiv ID lookup, and links code repositories with `has_code` relations.
+The `arxiv-category-collect` deployment runs at 06:10 UTC Monday–Friday
+(`10 6 * * 1-5`), after the midnight US Eastern feed update, and shares
+`GITHUB_TOKEN` for code repository resolution. It reads RSS for cs.AI, cs.LG,
+cs.CL, cs.CV, cs.SE and stat.ML, merges cross-lists, and fetches metadata by ID.
+Each category's checkpoint advances only when all its accepted papers are stored.
+RSS and metadata requests run sequentially with three seconds between requests.
 All deployments can also be triggered manually in the Prefect UI.
 GitHub discovery accepts `days` (30) and `min_stars` (50); GitHub refresh accepts
 `stop_threshold` (10). Search pages and GraphQL batches retry three times with
@@ -60,7 +66,7 @@ and relations in both directions. The web page `/documents/<id>` opens from the
 (default `24h`), with source and topic filters and pagination; the web page is
 `/trending`. Source filters select matching documents while retaining all their
 signals and their full score. The `trending_scores` materialized view refreshes
-at the end of each of the four collection flows, after their clients close.
+at the end of each of the five collection flows, after their clients close.
 New collection data appears in trending after the next successful refresh.
 
 ## Deploy (Coolify)
@@ -78,8 +84,9 @@ the compose file publishes no host ports. This server's wildcard domain is
 
 Deploy the resource, then sign in to the Prefect UI with username `admin` and
 the value of `SERVICE_PASSWORD_PREFECT`. The worker registers `github-discovery`,
-`github-refresh`, `hackernews-collect` and `hf-papers-collect` and serves their UTC
-schedules described above. Run history is available in the Prefect UI. API startup
+`github-refresh`, `hackernews-collect`, `hf-papers-collect` and
+`arxiv-category-collect` and serves their UTC schedules described above.
+Run history is available in the Prefect UI. API startup
 applies `alembic upgrade head`; the worker waits for both the API and Prefect to be
 healthy.
 

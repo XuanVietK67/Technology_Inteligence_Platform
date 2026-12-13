@@ -20,7 +20,7 @@
 | GitHub | 1 | [Search API](https://docs.github.com/en/rest/search/search) để discovery; GraphQL để refresh (~100 repo/request) | Repo, topics, stars, forks | 6h discovery / 6h refresh | Đến khi Δstars 7 ngày < 10 (ngưỡng cấu hình, mặc định 10); chỉ xét sau ≥ 7 ngày theo dõi |
 | Hacker News | 1 | [Firebase API](https://github.com/HackerNews/API), tối đa top 500 story để discovery | Stories, URL, metrics `points`/`comments` | 15 phút | Chỉ ghi story đăng chưa đủ 48h; dừng theo dõi khi đủ 48h |
 | HF Daily Papers | 1 | HTTP API `/api/daily_papers` qua httpx | arXiv ID, upvotes, comments | 4h, phút 30 UTC | 7 ngày |
-| arXiv | 1: tra theo ID · 2: theo category | API (`id_list`); [RSS](https://info.arxiv.org/help/rss.html) theo category; OAI-PMH cho backfill | Abstract, authors, categories, comment | Tra ID: khi có paper mới từ HF · Category: 1 lần/ngày sau giờ công bố (CN–T5) | Không có metric |
+| arXiv | 1: tra theo ID · 2: theo category | API (`id_list`); [RSS](https://info.arxiv.org/help/rss.html) theo category; OAI-PMH cho backfill | Abstract, authors, categories, comment | Tra ID: khi có paper mới từ HF · Category: 06:10 UTC T2–T6, sau giờ công bố | Không có metric |
 | HF models/datasets | 2 | huggingface_hub SDK | Model, dataset, likes, downloads, tag `arxiv:` | 24h | Khi còn trong top |
 | Engineering Blogs | 2 | RSS/Atom với ETag/`If-Modified-Since`; sitemap + HTML extraction nếu cần | Bài viết, tác giả, URL, nội dung được phép lưu | 1h | Không có metric |
 | OpenReview | 3 | [Python SDK v2](https://docs.openreview.net/) | Paper, review, decision công khai | Theo venue, khi có đợt submission/review/decision | Không có metric |
@@ -67,8 +67,8 @@ giữ nguyên.
 
 arXiv: chỉ tra paper của lượt này chưa có record `arxiv`, bằng `/query` với
 `id_list` và `max_results` bằng số ID, tối đa 100 ID/request. Gọi tuần tự,
-`time.sleep(3)` giữa hai request kể cả khi request trước lỗi; không chờ trước
-request đầu. Parse Atom lấy ID có version, title, summary, authors, categories,
+`time.sleep(3)` giữa hai request kể cả khi request trước lỗi; HF không chờ trước
+request tra ID đầu. Parse Atom lấy ID có version, title, summary, authors, categories,
 primary category, comment, published, updated, DOI và journal reference; trường
 không có là `None`. Record dùng ID bỏ version, metrics rỗng; document lấy
 title/summary gộp khoảng trắng, categories theo thứ tự và published từ arXiv.
@@ -88,6 +88,30 @@ Repo trả 404/451 chỉ bỏ link. Lỗi HTTP khác khi xử lý paper mới b�
 arXiv và relation của paper đó, giữ repo đã resolve thành công, log ID paper/repo
 và tra lại lượt sau; với paper đã có arXiv, chỉ log và bỏ link, chờ `githubRepo`
 đổi lần nữa. Commit trước mọi HTTP, sau mỗi repo và sau mỗi paper arXiv.
+
+arXiv theo category: flow `arxiv-category-collect` chạy với cron `10 6 * * 1-5`,
+đọc tuần tự `https://rss.arxiv.org/rss/<category>` theo thứ tự cs.AI, cs.LG,
+cs.CL, cs.CV, cs.SE, stat.ML. Chỉ nhận item có `arxiv:announce_type` là `new`
+hoặc `cross`; bỏ các loại khác không log. ID lấy từ `guid` đã strip, khớp toàn
+bộ `oai:arXiv.org:(\d{4}\.\d{4,5})v\d+`, bỏ version; ID không hợp lệ (kể cả
+ID kiểu cũ) bị bỏ kèm warning và không tính vào checkpoint. Đọc đủ sáu feed
+trước mọi ghi DB; lỗi HTTP/XML ở bất kỳ feed nào làm lượt chạy raise, không ghi
+và không tra ID. Khử trùng trong từng feed rồi gộp theo thứ tự category và item,
+giữ lần xuất hiện đầu; mỗi paper chỉ tra và ghi một lần. Hàm trả số ID phân biệt.
+Metadata tra qua `id_list` vì RSS không có comment; dùng chung code ghi paper
+và liên kết GitHub với HF. RSS và `id_list` cùng tính vào giới hạn một kết nối,
+`time.sleep(3)` giữa mọi cặp request arXiv liên tiếp, kể cả sau request lỗi;
+không chờ trước RSS đầu, có chờ trước `id_list` đầu sau sáu RSS.
+
+Cuối lượt chạy, mỗi category kiểm tra bằng một query các ID của feed đã có
+record `arxiv` (kể cả từ HF). Đủ hết thì lưu checkpoint `source=arxiv`,
+`scope=rss:<category>`, `last_success_at=seen_at` rồi commit; feed rỗng vẫn lưu.
+Cursor là ngày từ `channel/pubDate` qua `parsedate_to_datetime(...).date().isoformat()`,
+giữ múi giờ feed; thiếu hoặc parse lỗi `ValueError`/`TypeError` thì `None`.
+Còn thiếu paper thì giữ nguyên checkpoint cũ và warning category cùng số paper
+thiếu. Feed chỉ giữ ngày hiện tại: paper thiếu do resolver lỗi hoặc thiếu entry
+chỉ được thử lại bằng chạy tay trong cùng ngày; OAI-PMH (#21) sẽ lấp khoảng
+trống từ checkpoint. Chạy lại cùng ngày không tạo bản trùng.
 
 ### Phạm vi dữ liệu và khối lượng ước tính
 
@@ -129,7 +153,7 @@ flowchart TD
 
 Hai loại job, mỗi nguồn có lịch riêng:
 
-- **Discovery:** tìm bản ghi mới. Phase 1 đọc lại cửa sổ chồng lấn (vd 2 ngày gần nhất) rồi upsert, không cần checkpoint. Từ Phase 2, nguồn lớn và backfill (arXiv OAI-PMH, GH Archive) dùng checkpoint.
+- **Discovery:** tìm bản ghi mới. Phase 1 đọc lại cửa sổ chồng lấn (vd 2 ngày gần nhất) rồi upsert, không cần checkpoint. arXiv RSS dùng checkpoint riêng cho từng category. Từ Phase 2, nguồn lớn và backfill (arXiv OAI-PMH, GH Archive) dùng checkpoint.
 - **Refresh:** cập nhật metric cho các bản ghi còn trong thời gian theo dõi (cột cuối bảng nguồn ở mục 2).
 
 1. Prefect kích hoạt job theo lịch hoặc chạy tay (kèm tham số khi backfill).
@@ -152,10 +176,11 @@ Yêu cầu: retry/backoff, timeout, rate limit theo nguồn, idempotency, logs, 
 | source_records | id, document_id, source, external_id, source_url, metadata JSONB (payload gốc), metrics JSONB (giá trị mới nhất), first_seen_at, last_seen_at, tracking_started_at, tracking_stopped_at; unique(source, external_id) |
 | metric_snapshots | source_record_id, metric_name, collected_at, value bigint; PK(source_record_id, metric_name, collected_at) |
 | document_relations | from_document_id, to_document_id, relation_type, confidence real, found_in_record_id; PK(from_document_id, to_document_id, relation_type) |
-| checkpoints (Phase 2) | source, scope, cursor, last_success_at |
+| checkpoints | source text, scope text, cursor text NULL, last_success_at timestamptz NOT NULL; PK(source, scope) |
 | embeddings (Phase 3) | document_id, model, vector |
 
 - Các giá trị được ràng buộc bằng `text` + `CHECK`: `documents.type` ∈ {`repo`, `paper`, `story`, `link`}; `source_records.source` ∈ {`github`, `hackernews`, `hf_daily_papers`, `arxiv`}; `document_relations.relation_type` ∈ {`has_code`} trong Phase 1.
+- `checkpoints.source` không có CHECK; `scope` theo từng nguồn (`rss:<category>` cho arXiv RSS). Đọc bằng `session.get(Checkpoint, (source, scope))`; ghi bằng `save_checkpoint(session, source, scope, cursor, success_at)`, upsert cả cursor và last_success_at trong transaction của caller, không commit.
 - `topics`: tag có sẵn của nguồn (GitHub topics, arXiv categories, HF tags), chuẩn hóa chữ thường, bỏ khoảng trắng hai đầu và trùng lặp, giữ thứ tự; GIN index.
 - `search_vector`: `tsvector` generated column lưu bằng `STORED`, cấu hình `english`, title trọng số A + description trọng số B (NULL thay bằng chuỗi rỗng), GIN index. Keyword search chạy bằng Postgres, không cần Elasticsearch.
 - `metric_snapshots`: lần đầu ghi mọi metric; các lần sau so với `source_records.metrics` trước cập nhật, chỉ ghi metric mới hoặc đổi giá trị. `collected_at` bằng `seen_at` do caller truyền. Metrics mới được merge JSONB vào giá trị cũ; metric vắng mặt vẫn được giữ. Stars/points/upvotes luôn lưu theo thời gian, không chỉ ghi đè giá trị cuối. Dashboard đọc `source_records.metrics`, không quét chuỗi thời gian.
@@ -199,7 +224,7 @@ Tính bằng SQL vào materialized view `trending_scores`, có dữ liệu ngay 
    - Không có snapshot nào và không thuộc trường hợp đăng sau mốc: Δ = 0.
 3. Chỉ giữ record có Δ > 0. Percentile p = `cume_dist()` theo Δ tăng dần trong cùng nguồn, cùng cửa sổ: số record có Δ ≤ Δ của nó chia cho tổng số record có Δ > 0. Δ bằng nhau cùng p, p ∈ (0, 1]. Chấp nhận việc nguồn ít record tăng trưởng cho p cao dễ dãi: một record thì p = 1.
 4. Mỗi document và cửa sổ lấy record có p cao nhất của mỗi nguồn (hòa thì id record nhỏ nhất), điểm = tổng các p đó; không có Δ > 0 thì không có dòng. `signals` gồm `{source, metric, delta, percentile}` của các record được chọn, sắp theo nguồn.
-5. Gọi `trending.refresh()` sau khi đóng client ở cuối cả bốn flow `github-discovery`, `github-refresh`, `hackernews-collect`, `hf-papers-collect`: chạy `REFRESH MATERIALIZED VIEW CONCURRENTLY trending_scores` rồi commit. Collector lỗi thì không refresh; refresh lỗi thì flow lỗi. Hai lần refresh đồng thời chờ nhau qua lock EXCLUSIVE. Dữ liệu mới chỉ xuất hiện trong trending sau lần refresh tiếp theo.
+5. Gọi `trending.refresh()` sau khi đóng client ở cuối cả năm flow `github-discovery`, `github-refresh`, `hackernews-collect`, `hf-papers-collect`, `arxiv-category-collect`: chạy `REFRESH MATERIALIZED VIEW CONCURRENTLY trending_scores` rồi commit. Collector lỗi thì không refresh; refresh lỗi thì flow lỗi. Hai lần refresh đồng thời chờ nhau qua lock EXCLUSIVE. Dữ liệu mới chỉ xuất hiện trong trending sau lần refresh tiếp theo.
 6. API `GET /trending?window=24h|7d` (mặc định `24h`) lọc theo nguồn signal và topic chuẩn hóa như `/documents`, phân trang, sắp theo điểm giảm dần rồi document id giảm dần. Lọc nguồn vẫn giữ điểm và signals của mọi nguồn; `sources` liệt kê mọi nguồn của document.
 
 Migration đổi cột `source_records`/`metric_snapshots` mà view dùng phải drop và tạo lại view.
@@ -218,7 +243,7 @@ Migration đổi cột `source_records`/`metric_snapshots` mà view dùng phải
 ## 8. Roadmap và tiêu chí MVP
 
 - **Phase 1 (MVP):** GitHub, Hacker News, HF Daily Papers (tra metadata arXiv theo ID); Prefect + workers; snapshot metric từ ngày đầu; dedup bằng `canonical_key`; liên kết theo ID/URL; trending; dashboard có trang trending, filter nguồn/chủ đề/thời gian, keyword search và trang chi tiết hiện các nguồn đã liên kết.
-- **Phase 2:** arXiv theo category, Engineering Blogs, HF models/datasets đã lọc; checkpoint và backfill (arXiv OAI-PMH, GH Archive).
+- **Phase 2:** arXiv theo category và bảng `checkpoints` đã có; tiếp theo là Engineering Blogs, HF models/datasets đã lọc và backfill (arXiv OAI-PMH, GH Archive).
 - **Phase 3:** Semantic search (pgvector), topic clustering, liên kết khi không có ID, AI summary, daily digest, tài khoản người dùng và bản tin cá nhân hóa, OpenReview theo venue.
 
 MVP hoàn thành khi:

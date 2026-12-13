@@ -1,4 +1,4 @@
-"""Scheduled GitHub, Hacker News, and HF Daily Papers collection."""
+"""Scheduled GitHub, Hacker News, HF Daily Papers, and arXiv collection."""
 
 from datetime import UTC, datetime, timedelta
 from typing import cast
@@ -85,6 +85,19 @@ def hf_papers_collect() -> int:
     return result
 
 
+@flow(name="arxiv-category-collect")
+def arxiv_category_collect() -> int:
+    seen_at = datetime.now(UTC)
+    with (
+        arxiv.make_rss_client() as rss_client,
+        arxiv.make_client() as arxiv_client,
+        github.make_client() as github_client,
+    ):
+        result = arxiv.collect(rss_client, arxiv_client, github_client, seen_at)
+    trending.refresh()
+    return result
+
+
 if __name__ == "__main__":
     # The synchronous entry point returns deployments rather than coroutines.
     serve(
@@ -103,5 +116,11 @@ if __name__ == "__main__":
         cast(
             RunnerDeployment,
             hf_papers_collect.to_deployment("hf-papers-collect", cron="30 */4 * * *"),
+        ),
+        cast(
+            RunnerDeployment,
+            arxiv_category_collect.to_deployment(
+                "arxiv-category-collect", cron="10 6 * * 1-5"
+            ),
         ),
     )
