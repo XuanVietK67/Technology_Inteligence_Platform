@@ -40,6 +40,41 @@ function ok(
 }
 
 describe("DocumentResults", () => {
+  it("adds a Details link to /documents/<id> in each item; the title stays external", () => {
+    render(
+      <DocumentResults
+        result={ok([
+          makeItem({
+            id: 5,
+            title: "First",
+            canonical_url: "https://example.com/first",
+          }),
+          makeItem({
+            id: 9,
+            title: "Second",
+            canonical_url: "https://example.com/second",
+          }),
+        ])}
+        query={{}}
+      />,
+    );
+    const items = screen.getAllByRole("listitem");
+
+    expect(items).toHaveLength(2);
+    expect(
+      within(items[0]!).getByRole("link", { name: "Details" }),
+    ).toHaveAttribute("href", "/documents/5");
+    expect(
+      within(items[1]!).getByRole("link", { name: "Details" }),
+    ).toHaveAttribute("href", "/documents/9");
+    expect(
+      within(items[0]!).getByRole("link", { name: "First" }),
+    ).toHaveAttribute("href", "https://example.com/first");
+    expect(
+      within(items[1]!).getByRole("link", { name: "Second" }),
+    ).toHaveAttribute("href", "https://example.com/second");
+  });
+
   it("shows 'N results' for several results", () => {
     render(
       <DocumentResults

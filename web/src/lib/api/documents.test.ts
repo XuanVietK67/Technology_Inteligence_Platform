@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  fetchDocument,
   fetchDocuments,
   parseDocumentQuery,
+  type DocumentDetail,
   type DocumentPage,
 } from "@/lib/api/documents";
 
@@ -181,6 +183,124 @@ describe("fetchDocuments", () => {
     await expect(
       fetchDocuments({}, "http://localhost:8000"),
     ).resolves.toEqual({ status: "error" });
+  });
+});
+
+const detail: DocumentDetail = {
+  id: 7,
+  type: "paper",
+  title: "Paper",
+  description: null,
+  canonical_url: "https://example.com/paper",
+  topics: ["llm"],
+  published_at: "2026-01-01T12:00:00Z",
+  sources: ["arxiv"],
+  records: [
+    {
+      id: 1,
+      source: "arxiv",
+      external_id: "2601.00001",
+      source_url: "https://arxiv.org/abs/2601.00001",
+      metrics: {},
+      first_seen_at: "2026-01-01T12:00:00Z",
+      last_seen_at: "2026-01-02T12:00:00Z",
+    },
+  ],
+  relations: [],
+};
+
+describe("fetchDocument", () => {
+  it("requests /documents/<id> with cache no-store", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(detail));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchDocument("7", "http://localhost:8000");
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://localhost:8000/documents/7",
+    );
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual(
+      expect.objectContaining({ cache: "no-store" }),
+    );
+  });
+
+  it("strips the trailing slash of the base URL", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(detail));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchDocument("7", "http://localhost:8000/");
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://localhost:8000/documents/7",
+    );
+  });
+
+  it.each(["abc", "0", "01", "1.5"])(
+    "returns not_found for id %j without calling fetch",
+    async (id) => {
+      const fetchMock = vi.fn().mockResolvedValue(jsonResponse(detail));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(
+        fetchDocument(id, "http://localhost:8000"),
+      ).resolves.toEqual({ status: "not_found" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([404, 422])("returns not_found on HTTP %i", async (status) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ detail: "x" }, status)),
+    );
+
+    await expect(
+      fetchDocument("7", "http://localhost:8000"),
+    ).resolves.toEqual({ status: "not_found" });
+  });
+
+  it("returns error on 500", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ detail: "boom" }, 500)),
+    );
+
+    await expect(
+      fetchDocument("7", "http://localhost:8000"),
+    ).resolves.toEqual({ status: "error" });
+  });
+
+  it("returns error on network error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("fetch failed")),
+    );
+
+    await expect(
+      fetchDocument("7", "http://localhost:8000"),
+    ).resolves.toEqual({ status: "error" });
+  });
+
+  it.each([
+    ["id is not a number", { ...detail, id: "7" }],
+    ["records is missing", { ...detail, records: undefined }],
+    ["records is not an array", { ...detail, records: {} }],
+    ["relations is missing", { ...detail, relations: undefined }],
+    ["relations is not an array", { ...detail, relations: "x" }],
+  ])("returns error on malformed body (%s)", async (_name, body) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(body)));
+
+    await expect(
+      fetchDocument("7", "http://localhost:8000"),
+    ).resolves.toEqual({ status: "error" });
+  });
+
+  it("returns ok with data on a valid body", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(detail)));
+
+    await expect(
+      fetchDocument("7", "http://localhost:8000"),
+    ).resolves.toEqual({ status: "ok", data: detail });
   });
 });
 

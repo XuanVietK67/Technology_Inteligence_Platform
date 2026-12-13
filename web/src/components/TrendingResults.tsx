@@ -98,16 +98,24 @@ export function TrendingResults({ result, query }: TrendingResultsProps) {
                 className="flex flex-col gap-2 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800"
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-base font-semibold tracking-tight">
-                    <a
-                      href={item.canonical_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="underline-offset-4 hover:underline"
+                  <div className="flex flex-wrap items-baseline gap-3">
+                    <h2 className="text-base font-semibold tracking-tight">
+                      <a
+                        href={item.canonical_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {item.title}
+                      </a>
+                    </h2>
+                    <Link
+                      href={`/documents/${item.id}`}
+                      className="text-xs font-medium text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline dark:text-neutral-400 dark:hover:text-neutral-100"
                     >
-                      {item.title}
-                    </a>
-                  </h2>
+                      Details
+                    </Link>
+                  </div>
                   <div className="flex items-center gap-3 text-xs text-neutral-500 dark:text-neutral-400">
                     <span className="font-medium text-neutral-700 dark:text-neutral-300">
                       Score {item.score.toFixed(2)}
