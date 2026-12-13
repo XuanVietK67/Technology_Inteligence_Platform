@@ -26,20 +26,24 @@ Prefect is available at http://localhost:4200. The migrations define the four ta
 `documents`, `source_records`, `metric_snapshots` and `document_relations`, with key
 normalization and upsert helpers in `techintel`.
 
-To run the GitHub and Hacker News collectors, add `GITHUB_TOKEN` to `backend/.env`,
-apply the migrations above, then from `backend/` run:
+To run the GitHub, Hacker News and HF Daily Papers collectors, add `GITHUB_TOKEN`
+to `backend/.env`, apply the migrations above, then from `backend/` run:
 
 ```sh
 export PREFECT_API_URL=http://localhost:4200/api
 uv run python -m techintel.flows
 ```
 
-Keep this process running to serve all three deployments. GitHub discovery runs
+Keep this process running to serve all four deployments. GitHub discovery runs
 every six hours at 00:00, 06:00, 12:00 and 18:00 UTC; refresh runs at 03:00, 09:00,
 15:00 and 21:00 UTC. The `hackernews-collect` deployment runs every 15 minutes and shares
 `GITHUB_TOKEN` for resolving GitHub repository URLs. It discovers up to 500 top
 stories and refreshes tracked stories' points and comments until 48 hours after
-posting. All deployments can also be triggered manually in the Prefect UI.
+posting. The `hf-papers-collect` deployment runs every four hours at minute 30 UTC
+(`30 */4 * * *`) and shares `GITHUB_TOKEN` for GitHub repository resolution. It
+collects seven UTC days of upvotes and comments, enriches new papers through
+arXiv ID lookup, and links code repositories with `has_code` relations.
+All deployments can also be triggered manually in the Prefect UI.
 GitHub discovery accepts `days` (30) and `min_stars` (50); GitHub refresh accepts
 `stop_threshold` (10). Search pages and GraphQL batches retry three times with
 exponential backoff. Repeated runs upsert the same records and write metric snapshots
@@ -64,10 +68,11 @@ the compose file publishes no host ports. This server's wildcard domain is
 `http://100.104.122.100.sslip.io`, reachable through Tailscale.
 
 Deploy the resource, then sign in to the Prefect UI with username `admin` and
-the value of `SERVICE_PASSWORD_PREFECT`. The worker registers `github-discovery`
-and `github-refresh` and serves their UTC schedules described above. Run history
-is available in the Prefect UI. API startup applies `alembic upgrade head`; the
-worker waits for both the API and Prefect to be healthy.
+the value of `SERVICE_PASSWORD_PREFECT`. The worker registers `github-discovery`,
+`github-refresh`, `hackernews-collect` and `hf-papers-collect` and serves their UTC
+schedules described above. Run history is available in the Prefect UI. API startup
+applies `alembic upgrade head`; the worker waits for both the API and Prefect to be
+healthy.
 
 Postgres persists in `postgres-data`; Prefect's SQLite data persists in
 `prefect-data`. The backup service immediately creates a PostgreSQL custom-format

@@ -88,9 +88,10 @@ Tổng khoảng 10 ngày làm việc. Mốc #10 sớm nhất là 7 ngày sau khi
 
 ### 6. HF Daily Papers + arXiv theo ID
 
-- HF Daily Papers chạy mỗi 2–6h: lấy upvotes và comments, theo dõi 7 ngày, document là `arxiv:<id>`.
+- HF Daily Papers chạy mỗi 4h tại phút 30 UTC: lấy upvotes và comments, theo dõi 7 ngày, document là `arxiv:<id>`.
 - Với paper mới, gọi arXiv `id_list` (gộp nhiều ID mỗi request, tối đa 1 request/3 giây) để lấy abstract, authors, categories, comment.
-- Link GitHub trong abstract hoặc comment tạo relation `has_code`, và repo đó vào danh sách theo dõi qua resolver ở #3.
+- Link GitHub trong abstract, comment hoặc `paper.githubRepo` của HF tạo relation `has_code`, và repo đó vào danh sách theo dõi qua resolver ở #3.
+- Các file tạo mới: `backend/src/techintel/{arxiv,huggingface}.py`, `backend/tests/test_huggingface.py`; cập nhật `backend/src/techintel/flows.py` với flow/deployment `hf-papers-collect` (`30 */4 * * *`), README và spec mục 2/5.
 
 **Xong khi:** paper có link code hiện relation `has_code` tới đúng repo.
 

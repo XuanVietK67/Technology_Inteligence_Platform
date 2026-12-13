@@ -19,7 +19,7 @@
 |---|---|---|---|---|---|
 | GitHub | 1 | [Search API](https://docs.github.com/en/rest/search/search) để discovery; GraphQL để refresh (~100 repo/request) | Repo, topics, stars, forks | 6h discovery / 6h refresh | Đến khi Δstars 7 ngày < 10 (ngưỡng cấu hình, mặc định 10); chỉ xét sau ≥ 7 ngày theo dõi |
 | Hacker News | 1 | [Firebase API](https://github.com/HackerNews/API), tối đa top 500 story để discovery | Stories, URL, metrics `points`/`comments` | 15 phút | Chỉ ghi story đăng chưa đủ 48h; dừng theo dõi khi đủ 48h |
-| HF Daily Papers | 1 | [huggingface_hub SDK](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api) | arXiv ID, upvotes, comments | 2–6h | 7 ngày |
+| HF Daily Papers | 1 | HTTP API `/api/daily_papers` qua httpx | arXiv ID, upvotes, comments | 4h, phút 30 UTC | 7 ngày |
 | arXiv | 1: tra theo ID · 2: theo category | API (`id_list`); [RSS](https://info.arxiv.org/help/rss.html) theo category; OAI-PMH cho backfill | Abstract, authors, categories, comment | Tra ID: khi có paper mới từ HF · Category: 1 lần/ngày sau giờ công bố (CN–T5) | Không có metric |
 | HF models/datasets | 2 | huggingface_hub SDK | Model, dataset, likes, downloads, tag `arxiv:` | 24h | Khi còn trong top |
 | Engineering Blogs | 2 | RSS/Atom với ETag/`If-Modified-Since`; sitemap + HTML extraction nếu cần | Bài viết, tác giả, URL, nội dung được phép lưu | 1h | Không có metric |
@@ -52,6 +52,42 @@ Metrics lưu `points` từ `score`, `comments` từ `descendants`, thiếu trư�
 Chỉ nhận diện URL và gọi GitHub resolver khi thấy story lần đầu hoặc URL thay đổi;
 URL không đổi thì dùng lại canonical key của document đã gắn, kể cả fallback `url:`
 khi repo trả 404/451.
+
+HF Daily Papers: flow `hf-papers-collect` chạy với cron `30 */4 * * *`, đọc đủ
+7 ngày UTC từ `seen_at.date() − 6` đến `seen_at.date()`. Mỗi ngày gọi
+`/daily_papers?date=YYYY-MM-DD&limit=100&p=N`, bắt đầu `p=0` và lấy trang tiếp
+khi đủ 100 item. Lỗi HTTP/JSON ở bất kỳ trang nào làm lượt chạy raise trước khi
+ghi dữ liệu. Bỏ ID không khớp `\d{4}\.\d{4,5}` kèm warning; ID trùng chỉ ghi
+một record `hf_daily_papers`, giữ nguyên item trong metadata, metrics là
+`paper.upvotes` và `numComments` (thiếu bằng 0). Document dùng `arxiv:<id>`;
+HF là nguồn phụ nên giữ type/title của document đã có. Sau khi ghi, dừng các
+record HF đang theo dõi có `metadata.paper.submittedOnDailyAt` trước ngày đầu
+cửa sổ, so chuỗi ISO không cast. Record thiếu trường, đã dừng hoặc nguồn khác
+giữ nguyên.
+
+arXiv: chỉ tra paper của lượt này chưa có record `arxiv`, bằng `/query` với
+`id_list` và `max_results` bằng số ID, tối đa 100 ID/request. Gọi tuần tự,
+`time.sleep(3)` giữa hai request kể cả khi request trước lỗi; không chờ trước
+request đầu. Parse Atom lấy ID có version, title, summary, authors, categories,
+primary category, comment, published, updated, DOI và journal reference; trường
+không có là `None`. Record dùng ID bỏ version, metrics rỗng; document lấy
+title/summary gộp khoảng trắng, categories theo thứ tự và published từ arXiv.
+Lỗi HTTP/XML bỏ cả batch kèm warning; bỏ entry lỗi hoặc ID không được trả về,
+tra lại ở lượt sau. Paper đã có record arXiv không tra lại.
+
+Liên kết code: paper tra arXiv thành công lấy link theo thứ tự summary, comment,
+rồi `paper.githubRepo` của HF; trong mỗi text giữ thứ tự xuất hiện, bỏ trùng
+theo `GitHubRepoRef`. Nhận link GitHub có hoặc không có scheme/`www.`, bỏ dấu
+chấm cuối tên repo; qua `key_for_url` để chuẩn hóa chữ thường, bỏ `.git` và owner
+dành riêng, không nhận gist hay URL không phải repo. Mỗi link đi qua GitHub
+resolver; tạo `has_code` với confidence 1.0, `found_in_record_id` là record arXiv
+nếu link có trong arXiv, nếu không là record HF. Relation đã có giữ nguyên.
+Paper đã có record arXiv chỉ resolve `githubRepo` khác rỗng và khác giá trị HF
+trước lượt này (đọc trước khi ghi), kể cả lần đầu xuất hiện trên HF.
+Repo trả 404/451 chỉ bỏ link. Lỗi HTTP khác khi xử lý paper mới bỏ toàn bộ record
+arXiv và relation của paper đó, giữ repo đã resolve thành công, log ID paper/repo
+và tra lại lượt sau; với paper đã có arXiv, chỉ log và bỏ link, chờ `githubRepo`
+đổi lần nữa. Commit trước mọi HTTP, sau mỗi repo và sau mỗi paper arXiv.
 
 ### Phạm vi dữ liệu và khối lượng ước tính
 
@@ -148,6 +184,7 @@ Liên kết lấy được ngay ở MVP:
 | URL của HN story trỏ tới `github.com`, `arxiv.org`, `huggingface.co` | Story gắn vào document đó |
 | HF Daily Papers | Document `arxiv:<id>`, dùng chung với arXiv |
 | Link GitHub trong abstract/comment arXiv | Relation paper → repo (`has_code`) |
+| `paper.githubRepo` của HF Daily Papers | Relation paper → repo (`has_code`) |
 | Tag `arxiv:<id>` của HF model/dataset (Phase 2) | Relation model → paper (`cites`) |
 
 ## 6. Trending score
