@@ -46,6 +46,79 @@ Copy `web/.env.example` to `web/.env`, then from `web/` run `npm ci` and
 request using `API_URL` (default `http://localhost:8000`).
 `GET /documents` supports search, source, topic and date filters with pagination, available on the web app's `/documents` page.
 
+## Deploy (Coolify)
+
+Create a resource from the public repository
+`https://github.com/XuanVietK67/Technology_Inteligence_Platform.git`, branch `main`,
+with the **Docker Compose** build pack and compose path `/docker-compose.prod.yml`.
+Set `GITHUB_TOKEN` in Coolify. Coolify generates `SERVICE_PASSWORD_POSTGRES`,
+`SERVICE_PASSWORD_PREFECT`, and the `SERVICE_URL_API_8000`,
+`SERVICE_URL_WEB_3000`, `SERVICE_URL_PREFECT_4200` domain variables (including
+`SERVICE_URL_PREFECT`). Keep the generated passwords in Coolify; never commit
+secrets. Route web, API and Prefect to ports 3000, 8000 and 4200 respectively;
+the compose file publishes no host ports. This server's wildcard domain is
+`http://100.104.122.100.sslip.io`, reachable through Tailscale.
+
+Deploy the resource, then sign in to the Prefect UI with username `admin` and
+the value of `SERVICE_PASSWORD_PREFECT`. The worker registers `github-discovery`
+and `github-refresh` and serves their UTC schedules described above. Run history
+is available in the Prefect UI. API startup applies `alembic upgrade head`; the
+worker waits for both the API and Prefect to be healthy.
+
+Postgres persists in `postgres-data`; Prefect's SQLite data persists in
+`prefect-data`. The backup service immediately creates a PostgreSQL custom-format
+dump, repeats daily, and deletes dumps older than seven days. Dumps live in the
+`postgres-backups` volume as `/backups/techintel-<UTC timestamp>.dump`. To restore,
+use the resource UUID to list its containers. Coolify names them
+`<service>-<uuid>-<timestamp>`; copy the actual names into the commands below,
+stop writers, and select a dump from the backup container:
+
+```sh
+docker ps --filter "label=com.docker.compose.project=<uuid>"
+docker stop "api-<uuid>-<timestamp>" "worker-<uuid>-<timestamp>" "web-<uuid>-<timestamp>"
+docker exec "postgres-backup-<uuid>-<timestamp>" sh -c 'pg_restore --clean --if-exists --no-owner --exit-on-error -d "$PGDATABASE" "/backups/techintel-<UTC timestamp>.dump"'
+```
+
+After the restore, restart the resource in the **Coolify UI → Restart**.
+Never run `docker compose up -d` with the repository compose file against the
+Coolify project. Its project name is the resource UUID, and its containers use
+Coolify's generated compose with environment values and Traefik labels. Using
+the repository file could recreate them with empty passwords and no routing.
+
+Auto-deploy uses polling because this server is Tailscale-only behind NAT;
+GitHub cannot reach a webhook. Create `$HOME/techintel-secrets/coolify.env`
+outside the repository (directory mode 700, file mode 600) with `COOLIFY_TOKEN`
+(a Coolify API token) and `COOLIFY_APP_UUID` (the resource UUID). Optionally set
+`COOLIFY_URL`; it defaults to `http://127.0.0.1:8000`, Coolify's host API port.
+Install the script on the host:
+
+```sh
+install -D -m 0755 deploy/coolify-autodeploy.sh "$HOME/.local/bin/techintel-autodeploy"
+mkdir -p "$HOME/.local/state"
+```
+
+Add this line with `crontab -e` for the user who owns that secrets file. Cron
+runs in UTC on this server; polling checks `main` every five minutes and requests
+a deploy when its SHA differs from `$HOME/.local/state/techintel-autodeploy.sha`:
+
+```cron
+*/5 * * * * $HOME/.local/bin/techintel-autodeploy >> $HOME/.local/state/techintel-autodeploy.log 2>&1
+```
+
+For a local smoke run, export `GITHUB_TOKEN` from `backend/.env` and set the
+`SERVICE_*` variables by hand: `SERVICE_PASSWORD_POSTGRES`,
+`SERVICE_PASSWORD_PREFECT`, `SERVICE_URL_PREFECT=http://localhost:4200`,
+`SERVICE_URL_PREFECT_4200=http://localhost:4200`,
+`SERVICE_URL_API_8000=http://localhost:8000`, and
+`SERVICE_URL_WEB_3000=http://localhost:3000`. Use
+`docker compose -p techintel-smoke -f docker-compose.prod.yml build`, then
+`docker compose -p techintel-smoke -f docker-compose.prod.yml up -d --wait`.
+With no host ports published, check services using
+`docker compose -p techintel-smoke -f docker-compose.prod.yml exec`;
+the local Prefect URL is only a placeholder. Finish with
+`docker compose -p techintel-smoke -f docker-compose.prod.yml down -v` to remove
+the smoke containers and volumes.
+
 ## Checks
 
 From `backend/`:

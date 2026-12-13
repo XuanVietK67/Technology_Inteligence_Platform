@@ -1,0 +1,119 @@
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: techintel
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+      POSTGRES_DB: techintel
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U techintel -d techintel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-backup:
+    image: postgres:18
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          timestamp=$$(date -u +%Y%m%dT%H%M%SZ);
+          pg_dump -Fc -f "/backups/techintel-$$timestamp.dump";
+          find /backups -name '*.dump' -mtime +7 -delete;
+          sleep 86400;
+        done
+    environment:
+      PGHOST: postgres
+      PGUSER: techintel
+      PGDATABASE: techintel
+      PGPASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+    volumes:
+      - postgres-backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  prefect:
+    image: prefecthq/prefect:3.9.8-python3.13
+    restart: unless-stopped
+    command: prefect server start
+    environment:
+      SERVICE_URL_PREFECT_4200:
+      PREFECT_HOME: /var/lib/prefect
+      PREFECT_SERVER_API_HOST: 0.0.0.0
+      PREFECT_UI_API_URL: ${SERVICE_URL_PREFECT}/api
+      PREFECT_SERVER_API_AUTH_STRING: admin:${SERVICE_PASSWORD_PREFECT}
+    volumes:
+      - prefect-data:/var/lib/prefect
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request;urllib.request.urlopen('http://localhost:4200/api/health')"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    command: sh -c "alembic upgrade head && exec uvicorn techintel.api.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      SERVICE_URL_API_8000:
+      DATABASE_URL: postgresql+psycopg://techintel:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/techintel
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    command: python -m techintel.flows
+    environment:
+      DATABASE_URL: postgresql+psycopg://techintel:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/techintel
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?}
+      PREFECT_API_URL: http://prefect:4200/api
+      PREFECT_API_AUTH_STRING: admin:${SERVICE_PASSWORD_PREFECT}
+    depends_on:
+      api:
+        condition: service_healthy
+      prefect:
+        condition: service_healthy
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    environment:
+      SERVICE_URL_WEB_3000:
+      API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  postgres-data:
+  postgres-backups:
+  prefect-data:
