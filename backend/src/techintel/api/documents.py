@@ -1,17 +1,17 @@
-"""Document search API contract."""
+"""Document search and detail API contracts."""
 
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 from pydantic import BaseModel
-from sqlalchemy import func, literal, select
+from sqlalchemy import case, func, literal, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from techintel import db
-from techintel.models import Document, SourceRecord
+from techintel.models import Document, DocumentRelation, SourceRecord
 
 router = APIRouter()
 
@@ -32,6 +32,28 @@ class DocumentPage(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class SourceRecordDetail(BaseModel):
+    id: int
+    source: Literal["github", "hackernews", "hf_daily_papers", "arxiv"]
+    external_id: str
+    source_url: str
+    metrics: dict[str, int]
+    first_seen_at: datetime
+    last_seen_at: datetime
+
+
+class DocumentRelationDetail(BaseModel):
+    relation_type: Literal["has_code"]
+    direction: Literal["outgoing", "incoming"]
+    confidence: float
+    document: DocumentSummary
+
+
+class DocumentDetail(DocumentSummary):
+    records: list[SourceRecordDetail]
+    relations: list[DocumentRelationDetail]
 
 
 def document_sources(
@@ -129,4 +151,85 @@ def list_documents(
             total=total or 0,
             page=page,
             page_size=page_size,
+        )
+
+
+@router.get("/documents/{document_id}", response_model=DocumentDetail)
+def get_document(
+    document_id: Annotated[int, Path(ge=1, le=2**63 - 1)],
+) -> DocumentDetail:
+    document_columns = (
+        Document.id,
+        Document.type,
+        Document.title,
+        Document.description,
+        Document.canonical_url,
+        Document.topics,
+        Document.published_at,
+    )
+    outgoing = DocumentRelation.from_document_id == document_id
+    related_id = case(
+        (outgoing, DocumentRelation.to_document_id),
+        else_=DocumentRelation.from_document_id,
+    )
+    with db.SessionLocal() as session:
+        document = (
+            session.execute(select(*document_columns).where(Document.id == document_id))
+            .mappings()
+            .one_or_none()
+        )
+        if document is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+
+        records = session.execute(
+            select(
+                SourceRecord.id,
+                SourceRecord.source,
+                SourceRecord.external_id,
+                SourceRecord.source_url,
+                SourceRecord.metrics,
+                SourceRecord.first_seen_at,
+                SourceRecord.last_seen_at,
+            )
+            .where(SourceRecord.document_id == document_id)
+            .order_by(SourceRecord.source, SourceRecord.id)
+        ).mappings()
+        relations = (
+            session.execute(
+                select(
+                    *document_columns,
+                    DocumentRelation.relation_type,
+                    DocumentRelation.confidence,
+                    case((outgoing, "outgoing"), else_="incoming").label("direction"),
+                )
+                .select_from(DocumentRelation)
+                .join(Document, Document.id == related_id)
+                .where(outgoing | (DocumentRelation.to_document_id == document_id))
+                .order_by(
+                    DocumentRelation.relation_type,
+                    Document.id,
+                    case((outgoing, 0), else_=1),
+                )
+            )
+            .mappings()
+            .all()
+        )
+        sources = document_sources(
+            session, {document_id, *(row.id for row in relations)}
+        )
+        return DocumentDetail.model_validate(
+            {
+                **document,
+                "sources": sources[document_id],
+                "records": [SourceRecordDetail.model_validate(row) for row in records],
+                "relations": [
+                    {
+                        "relation_type": row.relation_type,
+                        "direction": row.direction,
+                        "confidence": row.confidence,
+                        "document": {**row, "sources": sources[row.id]},
+                    }
+                    for row in relations
+                ],
+            }
         )

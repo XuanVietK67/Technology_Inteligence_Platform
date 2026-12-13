@@ -149,6 +149,47 @@
         }
       }
     },
+    "/documents/{document_id}": {
+      "get": {
+        "summary": "Get Document",
+        "operationId": "get_document_documents__document_id__get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/trending": {
       "get": {
         "summary": "List Trending",
@@ -286,6 +327,103 @@
   },
   "components": {
     "schemas": {
+      "DocumentDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "repo",
+              "paper",
+              "story",
+              "link"
+            ],
+            "title": "Type"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "canonical_url": {
+            "type": "string",
+            "title": "Canonical Url"
+          },
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Topics"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "sources": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "github",
+                "hackernews",
+                "hf_daily_papers",
+                "arxiv"
+              ]
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRecordDetail"
+            },
+            "type": "array",
+            "title": "Records"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentRelationDetail"
+            },
+            "type": "array",
+            "title": "Relations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "title",
+          "description",
+          "canonical_url",
+          "topics",
+          "published_at",
+          "sources",
+          "records",
+          "relations"
+        ],
+        "title": "DocumentDetail"
+      },
       "DocumentPage": {
         "properties": {
           "items": {
@@ -316,6 +454,38 @@
           "page_size"
         ],
         "title": "DocumentPage"
+      },
+      "DocumentRelationDetail": {
+        "properties": {
+          "relation_type": {
+            "type": "string",
+            "const": "has_code",
+            "title": "Relation Type"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ],
+            "title": "Direction"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "document": {
+            "$ref": "#/components/schemas/DocumentSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "relation_type",
+          "direction",
+          "confidence",
+          "document"
+        ],
+        "title": "DocumentRelationDetail"
       },
       "DocumentSummary": {
         "properties": {
@@ -427,6 +597,60 @@
           "status"
         ],
         "title": "HealthResponse"
+      },
+      "SourceRecordDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "github",
+              "hackernews",
+              "hf_daily_papers",
+              "arxiv"
+            ],
+            "title": "Source"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Metrics"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen At"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "external_id",
+          "source_url",
+          "metrics",
+          "first_seen_at",
+          "last_seen_at"
+        ],
+        "title": "SourceRecordDetail"
       },
       "TrendingItem": {
         "properties": {

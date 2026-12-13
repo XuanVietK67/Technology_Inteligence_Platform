@@ -115,6 +115,7 @@ Tổng khoảng 10 ngày làm việc. Mốc #10 sớm nhất là 7 ngày sau khi
 
 - API `GET /documents/{id}`: metric mới nhất của từng nguồn, các source record và relation (`has_code`…).
 - Web: trang chi tiết có link sang các nguồn đã liên kết; mở được từ trang trending và trang danh sách.
+- Các file web tạo mới: `web/src/components/DocumentDetailView.tsx`, `web/src/app/documents/[id]/page.tsx`; cập nhật `backend/src/techintel/api/documents.py`, `backend/openapi.json`, `web/src/lib/api/{documents.ts,schema.d.ts}`, `web/src/components/{DocumentResults,TrendingResults}.tsx` và README. Test quy tắc D1–D4 tại `backend/tests/test_document_detail.py`; test web tại `web/src/lib/api/documents.test.ts` và `web/src/components/{DocumentDetailView,DocumentResults,TrendingResults}.test.tsx`.
 
 **Xong khi:** một paper có repo và HN story liên kết hiện đủ cả 3 nguồn.
 

@@ -8,6 +8,9 @@ export type DocumentQuery = NonNullable<
 export type DocumentPage =
   paths["/documents"]["get"]["responses"][200]["content"]["application/json"];
 
+export type DocumentDetail =
+  paths["/documents/{document_id}"]["get"]["responses"][200]["content"]["application/json"];
+
 export type DocumentSummary = DocumentPage["items"][number];
 
 export type DocumentSource = NonNullable<DocumentQuery["source"]>;
@@ -15,6 +18,11 @@ export type DocumentSource = NonNullable<DocumentQuery["source"]>;
 export type DocumentsResult =
   | { status: "ok"; data: DocumentPage }
   | { status: "invalid" }
+  | { status: "error" };
+
+export type DocumentDetailResult =
+  | { status: "ok"; data: DocumentDetail }
+  | { status: "not_found" }
   | { status: "error" };
 
 export const DOCUMENT_SOURCES: readonly {
@@ -36,6 +44,7 @@ export const SOURCE_LABELS: Record<DocumentSource, string> = {
 
 const VALID_SOURCES = new Set<string>(DOCUMENT_SOURCES.map((s) => s.value));
 const DEFAULT_TIMEOUT_MS = 5000;
+const DOCUMENT_ID_PATTERN = /^[1-9]\d{0,18}$/;
 
 function isDocumentSource(value: string): value is DocumentSource {
   return VALID_SOURCES.has(value);
@@ -55,6 +64,20 @@ function isDocumentPage(value: unknown): value is DocumentPage {
     Number.isFinite(candidate.page) &&
     typeof candidate.page_size === "number" &&
     Number.isFinite(candidate.page_size)
+  );
+}
+
+function isDocumentDetail(value: unknown): value is DocumentDetail {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.id === "number" &&
+    Number.isFinite(candidate.id) &&
+    Array.isArray(candidate.records) &&
+    Array.isArray(candidate.relations)
   );
 }
 
@@ -146,6 +169,43 @@ export async function fetchDocuments(
 
     const body: unknown = await response.json();
     if (!isDocumentPage(body)) {
+      return { status: "error" };
+    }
+
+    return { status: "ok", data: body };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+export async function fetchDocument(
+  id: string,
+  apiUrl = process.env.API_URL || DEFAULT_API_URL,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<DocumentDetailResult> {
+  if (!DOCUMENT_ID_PATTERN.test(id)) {
+    return { status: "not_found" };
+  }
+
+  const baseUrl = apiUrl.replace(/\/+$/, "");
+  const url = `${baseUrl}/documents/${id}`;
+
+  try {
+    const response = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    if (response.status === 404 || response.status === 422) {
+      return { status: "not_found" };
+    }
+
+    if (!response.ok) {
+      return { status: "error" };
+    }
+
+    const body: unknown = await response.json();
+    if (!isDocumentDetail(body)) {
       return { status: "error" };
     }
 
