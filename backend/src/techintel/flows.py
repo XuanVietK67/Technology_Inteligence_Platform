@@ -1,6 +1,6 @@
 """Scheduled GitHub, Hacker News, HF Daily Papers, and arXiv collection."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import cast
 
 import httpx
@@ -98,6 +98,29 @@ def arxiv_category_collect() -> int:
     return result
 
 
+@flow(name="arxiv-backfill")
+def arxiv_backfill(
+    from_date: date, until_date: date, categories: list[str] | None = None
+) -> int:
+    seen_at = datetime.now(UTC)
+    with (
+        arxiv.make_oai_client() as oai_client,
+        arxiv.make_client() as arxiv_client,
+        github.make_client() as github_client,
+    ):
+        result = arxiv.backfill(
+            oai_client,
+            arxiv_client,
+            github_client,
+            from_date,
+            until_date,
+            arxiv.CATEGORIES if categories is None else categories,
+            seen_at,
+        )
+    trending.refresh()
+    return result
+
+
 if __name__ == "__main__":
     # The synchronous entry point returns deployments rather than coroutines.
     serve(
@@ -123,4 +146,5 @@ if __name__ == "__main__":
                 "arxiv-category-collect", cron="10 6 * * 1-5"
             ),
         ),
+        cast(RunnerDeployment, arxiv_backfill.to_deployment("arxiv-backfill")),
     )

@@ -3,7 +3,8 @@
 import logging
 import re
 import time
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from techintel import db, github
 from techintel.keys import GitHubRepoRef, arxiv_key, key_for_url
-from techintel.models import Document, DocumentRelation, SourceRecord
+from techintel.models import Checkpoint, Document, DocumentRelation, SourceRecord
 from techintel.store import DocumentIn, RecordIn, save_checkpoint, upsert
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,8 @@ _GITHUB_LINK = re.compile(
 
 _NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
 _ENTRY_ID = re.compile(r"https?://arxiv\.org/abs/\d{4}\.\d{4,5}v\d+")
+_OAI_NS = {"oai": "http://www.openarchives.org/OAI/2.0/"}
+_OAI_ID = re.compile(r"oai:arXiv\.org:(\d{4}\.\d{4,5})")
 
 
 def make_rss_client() -> httpx.Client:
@@ -39,6 +42,148 @@ def make_client() -> httpx.Client:
     return httpx.Client(
         base_url="https://export.arxiv.org/api", timeout=60, follow_redirects=True
     )
+
+
+def make_oai_client() -> httpx.Client:
+    return httpx.Client(
+        base_url="https://oaipmh.arxiv.org", timeout=120, follow_redirects=True
+    )
+
+
+def _get_oai(
+    client: httpx.Client, params: dict[str, str], *, sleep_first: bool
+) -> httpx.Response:
+    if sleep_first:
+        time.sleep(3)
+    for attempt in range(6):
+        response = client.get("/oai", params=params)
+        if response.status_code not in (503, 429) or attempt == 5:
+            response.raise_for_status()
+            return response
+        retry_after = response.headers.get("Retry-After", "").strip()
+        delay = max(3, int(retry_after)) if re.fullmatch(r"[0-9]+", retry_after) else 30
+        time.sleep(delay)
+    raise AssertionError("Unreachable OAI retry state")
+
+
+def _read_oai_page(
+    response: httpx.Response, category: str
+) -> tuple[list[str], str | None, str | None]:
+    root = ET.fromstring(response.content)
+    error = root.find("oai:error", _OAI_NS)
+    if error is not None:
+        return [], None, error.get("code", "unknown")
+    ids: dict[str, None] = {}
+    for header in root.findall("oai:ListRecords/oai:record/oai:header", _OAI_NS):
+        if header.get("status") == "deleted":
+            continue
+        identifier = (
+            header.findtext("oai:identifier", namespaces=_OAI_NS) or ""
+        ).strip()
+        match = _OAI_ID.fullmatch(identifier)
+        if match is None:
+            logger.warning(
+                "Skipping invalid arXiv OAI identifier %s in %s", identifier, category
+            )
+            continue
+        ids.setdefault(match[1], None)
+    token = root.findtext("oai:ListRecords/oai:resumptionToken", namespaces=_OAI_NS)
+    return list(ids), token or None, None
+
+
+def backfill(
+    oai_client: httpx.Client,
+    arxiv_client: httpx.Client,
+    github_client: httpx.Client,
+    from_date: date,
+    until_date: date,
+    categories: Sequence[str],
+    seen_at: datetime,
+) -> int:
+    """Harvest OAI IDs and checkpoint each page after shared metadata writes."""
+    if from_date > until_date:
+        raise ValueError("from_date must be on or before until_date")
+    for category in categories:
+        if category not in CATEGORIES:
+            raise ValueError(f"Unknown arXiv category: {category}")
+
+    papers: set[str] = set()
+    total_missing = 0
+    requested = False
+    with db.SessionLocal() as session:
+        for category in dict.fromkeys(categories):
+            scope = f"oai:{category}:{from_date.isoformat()}:{until_date.isoformat()}"
+            checkpoint = session.get(Checkpoint, ("arxiv", scope))
+            cursor = checkpoint.cursor if checkpoint is not None else None
+            checkpoint_token = cursor is not None
+            archive, sub = category.split(".")
+            initial_params = {
+                "verb": "ListRecords",
+                "metadataPrefix": "arXiv",
+                "set": f"{archive}:{archive}:{sub}",
+                "from": from_date.isoformat(),
+                "until": until_date.isoformat(),
+            }
+            session.commit()
+            while True:
+                params = (
+                    {"verb": "ListRecords", "resumptionToken": cursor}
+                    if cursor is not None
+                    else initial_params
+                )
+                response = _get_oai(oai_client, params, sleep_first=requested)
+                requested = True
+                ids, next_cursor, error = _read_oai_page(response, category)
+                if error == "badResumptionToken" and checkpoint_token:
+                    logger.warning(
+                        "Restarting arXiv OAI category %s: expired checkpoint token",
+                        category,
+                    )
+                    cursor = None
+                    checkpoint_token = False
+                    continue
+                if error is not None and error != "noRecordsMatch":
+                    raise RuntimeError(f"arXiv OAI error in {category}: {error}")
+                checkpoint_token = False
+                papers.update(ids)
+                known = set(
+                    session.scalars(
+                        select(SourceRecord.external_id).where(
+                            SourceRecord.source == "arxiv",
+                            SourceRecord.external_id.in_(ids),
+                        )
+                    )
+                )
+                write_papers(
+                    session,
+                    arxiv_client,
+                    github_client,
+                    [pid for pid in ids if pid not in known],
+                    {},
+                    {},
+                    seen_at,
+                    sleep_first=True,
+                )
+                present = set(
+                    session.scalars(
+                        select(SourceRecord.external_id).where(
+                            SourceRecord.source == "arxiv",
+                            SourceRecord.external_id.in_(ids),
+                        )
+                    )
+                )
+                missing = len(set(ids) - present)
+                if missing:
+                    logger.warning("arXiv OAI %s: %s missing papers", category, missing)
+                    total_missing += missing
+                save_checkpoint(session, "arxiv", scope, next_cursor, seen_at)
+                session.commit()
+                if next_cursor is None:
+                    break
+                cursor = next_cursor
+    if total_missing:
+        raise RuntimeError(f"arXiv backfill: {total_missing} missing papers")
+    return len(papers)
 
 
 def fetch(client: httpx.Client, ids: list[str]) -> dict[str, dict[str, Any]]:
