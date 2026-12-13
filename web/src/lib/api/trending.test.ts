@@ -197,7 +197,7 @@ describe("parseTrendingQuery", () => {
     },
   );
 
-  it.each(["arxiv", "reddit", ""])("drops source %j", (source) => {
+  it.each(["arxiv", "blog", "reddit", ""])("drops source %j", (source) => {
     expect(parseTrendingQuery({ source })).toEqual({});
   });
 

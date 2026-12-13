@@ -780,7 +780,7 @@ def test_9_checks_accept_hf_values_and_still_reject_unknown_ones(
             insert(DocumentRelation).values(
                 from_document_id=dataset_id,
                 to_document_id=model_id,
-                relation_type="mentions",
+                relation_type="links",
                 confidence=1.0,
             )
         )

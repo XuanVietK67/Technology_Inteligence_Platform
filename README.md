@@ -26,15 +26,17 @@ Prefect is available at http://localhost:4200. The migrations define the five ta
 `documents`, `source_records`, `metric_snapshots`, `document_relations` and
 `checkpoints`, with key normalization and upsert helpers in `techintel`.
 
-To run the GitHub, Hacker News, HF Daily Papers, HF Hub and arXiv collectors, add `GITHUB_TOKEN`
-to `backend/.env`, apply the migrations above, then from `backend/` run:
+To run the GitHub, Hacker News, HF Daily Papers, HF Hub, arXiv and engineering
+blog collectors, add `GITHUB_TOKEN` to `backend/.env`, apply the migrations above,
+then from `backend/` run:
 
 ```sh
 export PREFECT_API_URL=http://localhost:4200/api
+export PREFECT_LOGGING_EXTRA_LOGGERS=techintel
 uv run python -m techintel.flows
 ```
 
-Keep this process running to serve all seven deployments. GitHub discovery runs
+Keep this process running to serve all eight deployments. GitHub discovery runs
 every six hours at 00:00, 06:00, 12:00 and 18:00 UTC; refresh runs at 03:00, 09:00,
 15:00 and 21:00 UTC. The `hackernews-collect` deployment runs every 15 minutes and shares
 `GITHUB_TOKEN` for resolving GitHub repository URLs. It discovers up to 500 top
@@ -67,6 +69,19 @@ looks up approximately 1,400 cited papers on arXiv and creates `cites` relations
 Items leaving the collected lists stop tracking; returning items resume. Trending
 uses likes, with signals appearing from the second run except for items created
 inside the selected window, whose baseline is zero.
+The `blogs-collect` deployment runs hourly at minute 20 UTC (`20 * * * *`).
+It reads the 52 curated RSS/Atom feeds in `techintel/blogs.py` sequentially,
+using conditional GET with ETag and Last-Modified validators. It stores article
+titles, summaries of at most 500 characters, and author metadata; full text is
+never stored. Links in feed summaries/content create `mentions` relations to
+GitHub repositories and arXiv papers; mentioned repositories enter tracking.
+Existing blog articles are skipped. A feed error logs a warning and collection
+continues; all feeds failing makes the run fail. A GitHub error skips the article
+and keeps the feed checkpoint for the next run. Missing paper metadata is skipped
+without a later retry for that article. The first run imports approximately
+4,500 articles and adds about 400 GitHub repositories to tracking.
+`PREFECT_LOGGING_EXTRA_LOGGERS=techintel` sends collector warnings to flow run logs;
+the production worker sets it automatically.
 All deployments can also be triggered manually in the Prefect UI.
 GitHub discovery accepts `days` (30) and `min_stars` (50); GitHub refresh accepts
 `stop_threshold` (10). Search pages and GraphQL batches retry three times with
@@ -84,7 +99,7 @@ and relations in both directions. The web page `/documents/<id>` opens from the
 (default `24h`), with source and topic filters and pagination; the web page is
 `/trending`. Source filters select matching documents while retaining all their
 signals and their full score. The `trending_scores` materialized view refreshes
-at the end of each of the seven collection flows, after their clients close.
+at the end of each of the eight collection flows, after their clients close.
 New collection data appears in trending after the next successful refresh.
 
 ## Deploy (Coolify)
@@ -103,8 +118,8 @@ the compose file publishes no host ports. This server's wildcard domain is
 Deploy the resource, then sign in to the Prefect UI with username `admin` and
 the value of `SERVICE_PASSWORD_PREFECT`. The worker registers `github-discovery`,
 `github-refresh`, `hackernews-collect`, `hf-papers-collect`,
-`hf-hub-collect`, `arxiv-category-collect` and `arxiv-backfill`. It serves the UTC schedules described
-above; `arxiv-backfill` runs manually without a schedule.
+`hf-hub-collect`, `arxiv-category-collect`, `arxiv-backfill` and `blogs-collect`.
+It serves the UTC schedules described above; `arxiv-backfill` runs manually without a schedule.
 Run history is available in the Prefect UI. API startup
 applies `alembic upgrade head`; the worker waits for both the API and Prefect to be
 healthy.

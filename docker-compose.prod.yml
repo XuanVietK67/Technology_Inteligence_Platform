@@ -91,6 +91,7 @@ services:
       GITHUB_TOKEN: ${GITHUB_TOKEN:?}
       PREFECT_API_URL: http://prefect:4200/api
       PREFECT_API_AUTH_STRING: admin:${SERVICE_PASSWORD_PREFECT}
+      PREFECT_LOGGING_EXTRA_LOGGERS: techintel
     depends_on:
       api:
         condition: service_healthy

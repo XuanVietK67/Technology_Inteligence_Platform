@@ -16,6 +16,7 @@ HOME_SOURCE = {
     "paper": "arxiv",
     "model": "hf_hub",
     "dataset": "hf_hub",
+    "article": "blog",
 }
 
 

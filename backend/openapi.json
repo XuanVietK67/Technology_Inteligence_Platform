@@ -39,7 +39,8 @@
                     "hackernews",
                     "hf_daily_papers",
                     "arxiv",
-                    "hf_hub"
+                    "hf_hub",
+                    "blog"
                   ],
                   "type": "string"
                 },
@@ -343,7 +344,8 @@
               "story",
               "link",
               "model",
-              "dataset"
+              "dataset",
+              "article"
             ],
             "title": "Type"
           },
@@ -393,7 +395,8 @@
                 "hackernews",
                 "hf_daily_papers",
                 "arxiv",
-                "hf_hub"
+                "hf_hub",
+                "blog"
               ]
             },
             "type": "array",
@@ -466,7 +469,8 @@
             "type": "string",
             "enum": [
               "has_code",
-              "cites"
+              "cites",
+              "mentions"
             ],
             "title": "Relation Type"
           },
@@ -509,7 +513,8 @@
               "story",
               "link",
               "model",
-              "dataset"
+              "dataset",
+              "article"
             ],
             "title": "Type"
           },
@@ -559,7 +564,8 @@
                 "hackernews",
                 "hf_daily_papers",
                 "arxiv",
-                "hf_hub"
+                "hf_hub",
+                "blog"
               ]
             },
             "type": "array",
@@ -622,7 +628,8 @@
               "hackernews",
               "hf_daily_papers",
               "arxiv",
-              "hf_hub"
+              "hf_hub",
+              "blog"
             ],
             "title": "Source"
           },
@@ -678,7 +685,8 @@
               "story",
               "link",
               "model",
-              "dataset"
+              "dataset",
+              "article"
             ],
             "title": "Type"
           },
@@ -728,7 +736,8 @@
                 "hackernews",
                 "hf_daily_papers",
                 "arxiv",
-                "hf_hub"
+                "hf_hub",
+                "blog"
               ]
             },
             "type": "array",

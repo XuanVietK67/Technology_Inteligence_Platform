@@ -40,6 +40,9 @@ function formatRelationLabel(
   if (relation.relation_type === "cites") {
     return relation.direction === "outgoing" ? "Cites" : "Cited by";
   }
+  if (relation.relation_type === "mentions") {
+    return relation.direction === "outgoing" ? "Mentions" : "Mentioned in";
+  }
   return relation.relation_type;
 }
 

@@ -34,6 +34,7 @@ export const DOCUMENT_SOURCES: readonly {
   { value: "hf_daily_papers", label: "HF Daily Papers" },
   { value: "arxiv", label: "arXiv" },
   { value: "hf_hub", label: "HF Hub" },
+  { value: "blog", label: "Engineering Blogs" },
 ];
 
 export const SOURCE_LABELS: Record<DocumentSource, string> = {
@@ -42,6 +43,7 @@ export const SOURCE_LABELS: Record<DocumentSource, string> = {
   hf_daily_papers: "HF Daily Papers",
   arxiv: "arXiv",
   hf_hub: "HF Hub",
+  blog: "Engineering Blogs",
 };
 
 export const TYPE_LABELS: Record<DocumentSummary["type"], string> = {
@@ -51,6 +53,7 @@ export const TYPE_LABELS: Record<DocumentSummary["type"], string> = {
   link: "Link",
   model: "Model",
   dataset: "Dataset",
+  article: "Article",
 };
 
 const VALID_SOURCES = new Set<string>(DOCUMENT_SOURCES.map((s) => s.value));
