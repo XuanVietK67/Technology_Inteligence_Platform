@@ -2,26 +2,20 @@
 
 import logging
 import re
-import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from xml.etree import ElementTree as ET
 
 import httpx
 from sqlalchemy import select, update
-from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
 
-from techintel import arxiv, db, github
-from techintel.keys import GitHubRepoRef, arxiv_key, key_for_url
-from techintel.models import Document, DocumentRelation, SourceRecord
+from techintel import arxiv, db
+from techintel.arxiv import links, published, relate, resolve_links
+from techintel.keys import arxiv_key
+from techintel.models import SourceRecord
 from techintel.store import DocumentIn, RecordIn, upsert
 
 logger = logging.getLogger(__name__)
 _PAPER_ID = re.compile(r"\d{4}\.\d{4,5}")
-_GITHUB_LINK = re.compile(
-    r"(?<![\w.-])(?:https?://)?(?:www\.)?github\.com/([\w.-]+)/([\w.-]+)"
-)
 
 
 def make_client() -> httpx.Client:
@@ -52,83 +46,6 @@ def _fetch_papers(client: httpx.Client, seen_at: datetime) -> dict[str, dict[str
                 break
             page += 1
     return papers
-
-
-def _repo_ref(url: str | None) -> GitHubRepoRef | None:
-    if not url:
-        return None
-    try:
-        ref = key_for_url(url)
-    except ValueError:
-        return None
-    return ref if isinstance(ref, GitHubRepoRef) else None
-
-
-def _links(meta: dict[str, Any], hf_url: str | None) -> dict[GitHubRepoRef, bool]:
-    # Insertion order determines resolution order; True attributes a link to arXiv.
-    links: dict[GitHubRepoRef, bool] = {}
-    for text in (meta.get("summary"), meta.get("comment")):
-        for match in _GITHUB_LINK.finditer(text or ""):
-            owner, name = match.groups()
-            ref = _repo_ref(f"https://github.com/{owner}/{name.rstrip('.')}")
-            if ref is not None:
-                links.setdefault(ref, True)
-    ref = _repo_ref(hf_url)
-    if ref is not None:
-        links.setdefault(ref, False)
-    return links
-
-
-def _resolve_links(
-    session: Session,
-    client: httpx.Client,
-    pid: str,
-    links: dict[GitHubRepoRef, bool],
-    seen_at: datetime,
-) -> list[tuple[str, bool]] | None:
-    resolved: list[tuple[str, bool]] = []
-    for ref, in_arxiv in links.items():
-        session.commit()
-        try:
-            key = github.resolve_repo(session, client, ref, seen_at)
-        except httpx.HTTPError as exc:
-            session.rollback()
-            logger.warning(
-                "Could not attach paper %s to repo %s/%s: %s",
-                pid,
-                ref.owner,
-                ref.name,
-                exc,
-            )
-            return None
-        session.commit()
-        if key is not None:
-            resolved.append((key, in_arxiv))
-    return resolved
-
-
-def _relate(session: Session, pid: str, repo_key: str, record_id: int) -> None:
-    paper_id = session.scalar(
-        select(Document.id).where(Document.canonical_key == arxiv_key(pid))
-    )
-    repo_id = session.scalar(
-        select(Document.id).where(Document.canonical_key == repo_key)
-    )
-    session.execute(
-        insert(DocumentRelation)
-        .values(
-            from_document_id=paper_id,
-            to_document_id=repo_id,
-            relation_type="has_code",
-            confidence=1.0,
-            found_in_record_id=record_id,
-        )
-        .on_conflict_do_nothing()
-    )
-
-
-def _published(value: str | None) -> datetime | None:
-    return datetime.fromisoformat(value) if value else None
 
 
 def collect(
@@ -169,7 +86,7 @@ def collect(
                     title=paper["title"],
                     canonical_url=f"https://arxiv.org/abs/{pid}",
                     description=paper.get("summary"),
-                    published_at=_published(paper.get("publishedAt")),
+                    published_at=published(paper.get("publishedAt")),
                 ),
                 RecordIn(
                     source="hf_daily_papers",
@@ -196,50 +113,16 @@ def collect(
         )
         session.commit()
 
-        new_ids = [pid for pid in papers if pid not in known]
-        for offset in range(0, len(new_ids), 100):
-            session.commit()
-            if offset:
-                time.sleep(3)
-            batch = new_ids[offset : offset + 100]
-            try:
-                entries = arxiv.fetch(arxiv_client, batch)
-            except (httpx.HTTPError, ET.ParseError) as exc:
-                logger.warning("Could not fetch arXiv batch %s: %s", batch, exc)
-                continue
-            for pid, meta in entries.items():
-                links = _links(meta, papers[pid]["paper"].get("githubRepo"))
-                resolved = _resolve_links(session, github_client, pid, links, seen_at)
-                if resolved is None:
-                    continue
-                record_id = upsert(
-                    session,
-                    DocumentIn(
-                        canonical_key=arxiv_key(pid),
-                        type="paper",
-                        title=" ".join((meta["title"] or "").split()),
-                        canonical_url=f"https://arxiv.org/abs/{pid}",
-                        description=" ".join((meta["summary"] or "").split()),
-                        topics=meta["categories"],
-                        published_at=_published(meta["published"]),
-                    ),
-                    RecordIn(
-                        source="arxiv",
-                        external_id=pid,
-                        source_url=f"https://arxiv.org/abs/{pid}",
-                        metadata=meta,
-                        metrics={},
-                    ),
-                    seen_at,
-                )
-                for repo_key, in_arxiv in resolved:
-                    _relate(
-                        session,
-                        pid,
-                        repo_key,
-                        record_id if in_arxiv else hf_records[pid],
-                    )
-                session.commit()
+        arxiv.write_papers(
+            session,
+            arxiv_client,
+            github_client,
+            [pid for pid in papers if pid not in known],
+            {pid: item["paper"].get("githubRepo") for pid, item in papers.items()},
+            hf_records,
+            seen_at,
+            sleep_first=False,
+        )
 
         for pid in papers:
             if pid not in known:
@@ -247,11 +130,11 @@ def collect(
             hf_url = papers[pid]["paper"].get("githubRepo")
             if not hf_url or hf_url == old_repos.get(pid):
                 continue
-            resolved = _resolve_links(
-                session, github_client, pid, _links({}, hf_url), seen_at
+            resolved = resolve_links(
+                session, github_client, pid, links({}, hf_url), seen_at
             )
             if resolved is not None:
                 for repo_key, _ in resolved:
-                    _relate(session, pid, repo_key, hf_records[pid])
+                    relate(session, pid, repo_key, hf_records[pid])
                 session.commit()
     return len(papers)

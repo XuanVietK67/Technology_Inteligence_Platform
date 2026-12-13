@@ -22,6 +22,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 from techintel.db import Base
 
 
+class Checkpoint(Base):
+    __tablename__ = "checkpoints"
+
+    source: Mapped[str] = mapped_column(Text, primary_key=True)
+    scope: Mapped[str] = mapped_column(Text, primary_key=True)
+    cursor: Mapped[str | None] = mapped_column(Text)
+    last_success_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Document(Base):
     __tablename__ = "documents"
     __table_args__ = (
