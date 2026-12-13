@@ -324,4 +324,21 @@ describe("DocumentResults", () => {
       ).toBeTruthy();
     });
   });
+
+  describe("engineering blogs (W1, W2)", () => {
+    it("shows an article card with the Article badge before the Engineering Blogs chip", () => {
+      render(
+        <DocumentResults
+          result={ok([makeItem({ type: "article", sources: ["blog"] })])}
+          query={{}}
+        />,
+      );
+      const badge = screen.getByText("Article");
+      const chip = screen.getByText("Engineering Blogs");
+
+      expect(
+        badge.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+  });
 });

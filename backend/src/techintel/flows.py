@@ -1,4 +1,4 @@
-"""Scheduled GitHub, Hacker News, HF Daily Papers, HF Hub, and arXiv collection."""
+"""Scheduled GitHub, Hacker News, HF, arXiv, and engineering blog collection."""
 
 from datetime import UTC, date, datetime, timedelta
 from typing import cast
@@ -9,7 +9,7 @@ from prefect.cache_policies import NO_CACHE
 from prefect.deployments.runner import RunnerDeployment
 from prefect.tasks import exponential_backoff
 
-from techintel import arxiv, github, hackernews, hf_hub, huggingface, trending
+from techintel import arxiv, blogs, github, hackernews, hf_hub, huggingface, trending
 
 
 @task(
@@ -98,6 +98,19 @@ def hf_hub_collect() -> int:
     return result
 
 
+@flow(name="blogs-collect")
+def blogs_collect() -> int:
+    seen_at = datetime.now(UTC)
+    with (
+        blogs.make_client() as blog_client,
+        arxiv.make_client() as arxiv_client,
+        github.make_client() as github_client,
+    ):
+        result = blogs.collect(blog_client, arxiv_client, github_client, seen_at)
+    trending.refresh()
+    return result
+
+
 @flow(name="arxiv-category-collect")
 def arxiv_category_collect() -> int:
     seen_at = datetime.now(UTC)
@@ -164,4 +177,8 @@ if __name__ == "__main__":
             ),
         ),
         cast(RunnerDeployment, arxiv_backfill.to_deployment("arxiv-backfill")),
+        cast(
+            RunnerDeployment,
+            blogs_collect.to_deployment("blogs-collect", cron="20 * * * *"),
+        ),
     )

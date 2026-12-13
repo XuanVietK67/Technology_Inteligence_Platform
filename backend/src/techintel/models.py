@@ -35,7 +35,7 @@ class Document(Base):
     __tablename__ = "documents"
     __table_args__ = (
         CheckConstraint(
-            "type IN ('repo', 'paper', 'story', 'link', 'model', 'dataset')",
+            "type IN ('repo', 'paper', 'story', 'link', 'model', 'dataset', 'article')",
             name="ck_documents_type",
         ),
         Index("ix_documents_topics", "topics", postgresql_using="gin"),
@@ -67,7 +67,8 @@ class SourceRecord(Base):
     __tablename__ = "source_records"
     __table_args__ = (
         CheckConstraint(
-            "source IN ('github', 'hackernews', 'hf_daily_papers', 'arxiv', 'hf_hub')",
+            "source IN ('github', 'hackernews', 'hf_daily_papers', "
+            "'arxiv', 'hf_hub', 'blog')",
             name="ck_source_records_source",
         ),
         UniqueConstraint(
@@ -116,7 +117,8 @@ class DocumentRelation(Base):
     __tablename__ = "document_relations"
     __table_args__ = (
         CheckConstraint(
-            "relation_type IN ('has_code', 'cites')", name="ck_document_relations_type"
+            "relation_type IN ('has_code', 'cites', 'mentions')",
+            name="ck_document_relations_type",
         ),
         CheckConstraint(
             "confidence >= 0 AND confidence <= 1",

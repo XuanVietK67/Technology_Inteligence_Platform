@@ -335,7 +335,14 @@ describe("parseDocumentQuery", () => {
     expect(parseDocumentQuery({ q: undefined })).toEqual({});
   });
 
-  it.each(["github", "hackernews", "hf_daily_papers", "arxiv", "hf_hub"])(
+  it.each([
+    "github",
+    "hackernews",
+    "hf_daily_papers",
+    "arxiv",
+    "hf_hub",
+    "blog",
+  ])(
     "keeps valid source %s",
     (source) => {
       expect(parseDocumentQuery({ source })).toEqual({ source });
@@ -371,8 +378,8 @@ describe("parseDocumentQuery", () => {
 });
 
 describe("HF Hub additions (W1, W2)", () => {
-  it("W1: lists HF Hub last in DOCUMENT_SOURCES and labels it", () => {
-    expect(DOCUMENT_SOURCES.at(-1)).toEqual({
+  it("W1: lists HF Hub second to last in DOCUMENT_SOURCES and labels it", () => {
+    expect(DOCUMENT_SOURCES.at(-2)).toEqual({
       value: "hf_hub",
       label: "HF Hub",
     });
@@ -444,5 +451,58 @@ describe("HF Hub additions (W1, W2)", () => {
       status: "ok",
       data: hfPage,
     });
+  });
+});
+
+describe("Engineering blogs additions (W1, W2, W3)", () => {
+  it("W1: lists Engineering Blogs last in DOCUMENT_SOURCES and labels it", () => {
+    expect(DOCUMENT_SOURCES.at(-1)).toEqual({
+      value: "blog",
+      label: "Engineering Blogs",
+    });
+    expect(SOURCE_LABELS.blog).toBe("Engineering Blogs");
+  });
+
+  it("W2: labels the article type", () => {
+    expect(TYPE_LABELS.article).toBe("Article");
+  });
+
+  it("accepts an article detail with source blog and relation mentions", async () => {
+    const blogDetail: DocumentDetail = {
+      ...detail,
+      id: 9,
+      type: "article",
+      sources: ["blog"],
+      records: [
+        {
+          ...detail.records[0]!,
+          source: "blog",
+          external_id: "https://example.com/post",
+          metrics: {},
+        },
+      ],
+      relations: [
+        {
+          relation_type: "mentions",
+          direction: "outgoing",
+          confidence: 1,
+          document: {
+            id: 7,
+            type: "paper",
+            title: "Paper",
+            description: null,
+            canonical_url: "https://example.com/paper",
+            topics: [],
+            published_at: null,
+            sources: ["arxiv"],
+          },
+        },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(blogDetail)));
+
+    await expect(
+      fetchDocument("9", "http://localhost:8000"),
+    ).resolves.toEqual({ status: "ok", data: blogDetail });
   });
 });

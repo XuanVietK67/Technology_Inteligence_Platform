@@ -68,6 +68,16 @@ describe("TrendingFilters", () => {
     ]);
   });
 
+  it("has no Engineering Blogs option", () => {
+    render(<TrendingFilters query={{}} />);
+    const select = screen.getByLabelText("Source");
+
+    expect(
+      within(select).queryByRole("option", { name: "Engineering Blogs" }),
+    ).not.toBeInTheDocument();
+    expect(select.querySelector('option[value="blog"]')).toBeNull();
+  });
+
   it("renders an Apply submit button", () => {
     render(<TrendingFilters query={{}} />);
     const button = screen.getByRole("button", { name: "Apply" });

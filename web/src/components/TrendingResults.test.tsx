@@ -393,6 +393,16 @@ describe("TrendingResults", () => {
       ).toBeTruthy();
     });
 
+    it("shows an article card with the Article badge", () => {
+      render(
+        <TrendingResults
+          result={ok([makeItem({ type: "article", sources: ["github"] })])}
+          query={{}}
+        />,
+      );
+      expect(screen.getByText("Article")).toBeInTheDocument();
+    });
+
     it("shows the likes signal as '+12 likes on HF Hub'", () => {
       render(
         <TrendingResults

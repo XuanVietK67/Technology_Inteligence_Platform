@@ -47,7 +47,7 @@ describe("DocumentFilters", () => {
     expect(to).toHaveAttribute("type", "date");
   });
 
-  it("lists the six source options (HF Hub last) in order with their values", () => {
+  it("lists the seven source options (Engineering Blogs last) in order with their values", () => {
     render(<DocumentFilters query={{}} />);
     const options = within(screen.getByLabelText("Source")).getAllByRole(
       "option",
@@ -62,7 +62,13 @@ describe("DocumentFilters", () => {
       ["HF Daily Papers", "hf_daily_papers"],
       ["arXiv", "arxiv"],
       ["HF Hub", "hf_hub"],
+      ["Engineering Blogs", "blog"],
     ]);
+  });
+
+  it("selects Engineering Blogs when query.source is blog", () => {
+    render(<DocumentFilters query={{ source: "blog" }} />);
+    expect(screen.getByLabelText("Source")).toHaveValue("blog");
   });
 
   it("renders a Search submit button", () => {
