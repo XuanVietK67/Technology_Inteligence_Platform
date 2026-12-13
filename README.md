@@ -34,7 +34,7 @@ export PREFECT_API_URL=http://localhost:4200/api
 uv run python -m techintel.flows
 ```
 
-Keep this process running to serve all five deployments. GitHub discovery runs
+Keep this process running to serve all six deployments. GitHub discovery runs
 every six hours at 00:00, 06:00, 12:00 and 18:00 UTC; refresh runs at 03:00, 09:00,
 15:00 and 21:00 UTC. The `hackernews-collect` deployment runs every 15 minutes and shares
 `GITHUB_TOKEN` for resolving GitHub repository URLs. It discovers up to 500 top
@@ -49,6 +49,15 @@ The `arxiv-category-collect` deployment runs at 06:10 UTC Monday–Friday
 cs.CL, cs.CV, cs.SE and stat.ML, merges cross-lists, and fetches metadata by ID.
 Each category's checkpoint advances only when all its accepted papers are stored.
 RSS and metadata requests run sequentially with three seconds between requests.
+The `arxiv-backfill` deployment has no schedule: run it manually in the Prefect UI
+with `from_date`, `until_date` (inclusive metadata datestamp dates), and optional
+`categories` (defaults to the six categories above). It checkpoints each OAI-PMH
+page; rerunning an interrupted window resumes from the saved page token.
+Rerunning a completed window scans all OAI pages again (about 4 MB per 1,300
+records) to fill missing papers, skipping metadata lookups for papers already stored.
+A Failed run reporting "missing papers" means the window needs to be rerun.
+Backfills can take hours; avoid running around 06:10 UTC Monday–Friday because
+`arxiv-category-collect` shares the same arXiv request limit.
 All deployments can also be triggered manually in the Prefect UI.
 GitHub discovery accepts `days` (30) and `min_stars` (50); GitHub refresh accepts
 `stop_threshold` (10). Search pages and GraphQL batches retry three times with
@@ -66,7 +75,7 @@ and relations in both directions. The web page `/documents/<id>` opens from the
 (default `24h`), with source and topic filters and pagination; the web page is
 `/trending`. Source filters select matching documents while retaining all their
 signals and their full score. The `trending_scores` materialized view refreshes
-at the end of each of the five collection flows, after their clients close.
+at the end of each of the six collection flows, after their clients close.
 New collection data appears in trending after the next successful refresh.
 
 ## Deploy (Coolify)
@@ -84,8 +93,9 @@ the compose file publishes no host ports. This server's wildcard domain is
 
 Deploy the resource, then sign in to the Prefect UI with username `admin` and
 the value of `SERVICE_PASSWORD_PREFECT`. The worker registers `github-discovery`,
-`github-refresh`, `hackernews-collect`, `hf-papers-collect` and
-`arxiv-category-collect` and serves their UTC schedules described above.
+`github-refresh`, `hackernews-collect`, `hf-papers-collect`,
+`arxiv-category-collect` and `arxiv-backfill`. It serves the UTC schedules described
+above; `arxiv-backfill` runs manually without a schedule.
 Run history is available in the Prefect UI. API startup
 applies `alembic upgrade head`; the worker waits for both the API and Prefect to be
 healthy.
