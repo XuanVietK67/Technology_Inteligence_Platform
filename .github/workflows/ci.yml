@@ -60,5 +60,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npm run check-ds
+      - run: npm run build
       - name: API types drift
         run: npm run gen:api && git diff --exit-code src/lib/api/schema.d.ts

@@ -1,11 +1,15 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentDetailView } from "@/components/DocumentDetailView";
 import {
   SOURCE_LABELS,
   type DocumentDetail,
   type DocumentDetailResult,
 } from "@/lib/api/documents";
+
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 type SourceRecord = DocumentDetail["records"][number];
 type Relation = DocumentDetail["relations"][number];
@@ -50,7 +54,7 @@ function makeDoc(overrides: Partial<DocumentDetail> = {}): DocumentDetail {
     description: "A description",
     canonical_url: "https://example.com/awesome",
     topics: ["llm"],
-    published_at: "2026-01-01T12:00:00Z",
+    published_at: "2026-12-13T12:00:00Z",
     sources: ["github"],
     records: [],
     relations: [],
@@ -63,11 +67,31 @@ function ok(overrides: Partial<DocumentDetail> = {}): DocumentDetailResult {
 }
 
 describe("DocumentDetailView", () => {
-  it("renders the title as an h1", () => {
+  beforeEach(() => {
+    router.refresh.mockClear();
+  });
+
+  it("renders the title as the only h1", () => {
     render(<DocumentDetailView result={ok()} />);
+
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent("Awesome repo");
+  });
+
+  it("shows the description", () => {
+    render(<DocumentDetailView result={ok()} />);
+    expect(screen.getByText("A description")).toBeInTheDocument();
+  });
+
+  it("has a Documents › title breadcrumb", () => {
+    render(<DocumentDetailView result={ok()} />);
+    const crumbs = screen.getByRole("navigation", { name: /breadcrumb/i });
+
     expect(
-      screen.getByRole("heading", { level: 1, name: "Awesome repo" }),
-    ).toBeInTheDocument();
+      within(crumbs).getByRole("link", { name: "Documents" }),
+    ).toHaveAttribute("href", "/documents");
+    expect(within(crumbs).getByText("Awesome repo")).toBeInTheDocument();
   });
 
   it.each([
@@ -89,13 +113,28 @@ describe("DocumentDetailView", () => {
     expect(link).toHaveAttribute("rel", "noreferrer");
   });
 
-  it("shows the date in UTC inside a time element", () => {
+  it("shows the date in en-US inside a time element with the UTC date", () => {
+    const { container } = render(
+      <DocumentDetailView
+        result={ok({ published_at: "2026-12-13T12:00:00Z" })}
+      />,
+    );
+    const time = container.querySelector("time");
+
+    expect(time?.textContent).toBe("12/13/2026");
+    expect(time).toHaveAttribute("datetime", "2026-12-13");
+  });
+
+  it("uses the UTC day for an offset timestamp", () => {
     const { container } = render(
       <DocumentDetailView
         result={ok({ published_at: "2026-01-01T23:30:00-05:00" })}
       />,
     );
-    expect(container.querySelector("time")?.textContent).toBe("2026-01-02");
+    const time = container.querySelector("time");
+
+    expect(time?.textContent).toBe("01/02/2026");
+    expect(time).toHaveAttribute("datetime", "2026-01-02");
   });
 
   it("renders no time element when published_at is null", () => {
@@ -241,112 +280,38 @@ describe("DocumentDetailView", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("labels outgoing has_code as Code and incoming as Paper", () => {
+    const rel = (
+      relation_type: Relation["relation_type"],
+      direction: Relation["direction"],
+      id: number,
+      title: string,
+    ) =>
+      makeRelation({
+        relation_type,
+        direction,
+        confidence: 1,
+        document: { ...makeRelation().document, id, title },
+      });
+
+    it.each([
+      ["has_code", "outgoing", "Code"],
+      ["has_code", "incoming", "Paper"],
+      ["cites", "outgoing", "Cites"],
+      ["cites", "incoming", "Cited by"],
+      ["mentions", "outgoing", "Mentions"],
+      ["mentions", "incoming", "Mentioned in"],
+    ] as const)("labels %s %s as %s", (type, direction, label) => {
       render(
         <DocumentDetailView
-          result={ok({
-            relations: [
-              makeRelation({
-                direction: "outgoing",
-                document: {
-                  ...makeRelation().document,
-                  id: 2,
-                  title: "Out doc",
-                },
-              }),
-              makeRelation({
-                direction: "incoming",
-                document: {
-                  ...makeRelation().document,
-                  id: 3,
-                  title: "In doc",
-                },
-              }),
-            ],
-          })}
+          result={ok({ relations: [rel(type, direction, 7, "Rel doc")] })}
         />,
       );
 
       expect(
         screen.getByRole("heading", { level: 2, name: "Related" }),
       ).toBeInTheDocument();
-      const out = screen.getByRole("link", { name: "Out doc" }).closest("li")!;
-      const inc = screen.getByRole("link", { name: "In doc" }).closest("li")!;
-
-      expect(within(out).getByText("Code")).toBeInTheDocument();
-      expect(within(inc).getByText("Paper")).toBeInTheDocument();
-    });
-
-    it("labels outgoing cites as Cites and incoming as Cited by", () => {
-      render(
-        <DocumentDetailView
-          result={ok({
-            relations: [
-              makeRelation({
-                relation_type: "cites",
-                direction: "outgoing",
-                confidence: 1,
-                document: {
-                  ...makeRelation().document,
-                  id: 2,
-                  title: "Out doc",
-                },
-              }),
-              makeRelation({
-                relation_type: "cites",
-                direction: "incoming",
-                confidence: 1,
-                document: {
-                  ...makeRelation().document,
-                  id: 3,
-                  title: "In doc",
-                },
-              }),
-            ],
-          })}
-        />,
-      );
-      const out = screen.getByRole("link", { name: "Out doc" }).closest("li")!;
-      const inc = screen.getByRole("link", { name: "In doc" }).closest("li")!;
-
-      expect(within(out).getByText("Cites")).toBeInTheDocument();
-      expect(within(inc).getByText("Cited by")).toBeInTheDocument();
-    });
-
-    it("labels outgoing mentions as Mentions and incoming as Mentioned in", () => {
-      render(
-        <DocumentDetailView
-          result={ok({
-            relations: [
-              makeRelation({
-                relation_type: "mentions",
-                direction: "outgoing",
-                confidence: 1,
-                document: {
-                  ...makeRelation().document,
-                  id: 2,
-                  title: "Out doc",
-                },
-              }),
-              makeRelation({
-                relation_type: "mentions",
-                direction: "incoming",
-                confidence: 1,
-                document: {
-                  ...makeRelation().document,
-                  id: 3,
-                  title: "In doc",
-                },
-              }),
-            ],
-          })}
-        />,
-      );
-      const out = screen.getByRole("link", { name: "Out doc" }).closest("li")!;
-      const inc = screen.getByRole("link", { name: "In doc" }).closest("li")!;
-
-      expect(within(out).getByText("Mentions")).toBeInTheDocument();
-      expect(within(inc).getByText("Mentioned in")).toBeInTheDocument();
+      const item = screen.getByRole("link", { name: "Rel doc" }).closest("li")!;
+      expect(within(item).getByText(label)).toBeInTheDocument();
     });
 
     it("links the related title to /documents/<id> and shows its source badges", () => {
@@ -410,15 +375,31 @@ describe("DocumentDetailView", () => {
     expect(screen.getByText("GitHub")).toBeInTheDocument();
   });
 
-  it("shows 'Document not found.' on not_found", () => {
+  it("on not_found: h1 'Document not found', explanation and a Back to documents link", () => {
     render(<DocumentDetailView result={{ status: "not_found" }} />);
-    expect(screen.getByText("Document not found.")).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Document not found" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("This document does not exist or was removed."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to documents" }),
+    ).toHaveAttribute("href", "/documents");
   });
 
-  it("shows the load-error alert on error", () => {
+  it("on error: h1 'Document', alert and a Try again button that refreshes", () => {
     render(<DocumentDetailView result={{ status: "error" }} />);
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Document" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Could not load this document. Try again later.",
+      "Could not load this document.",
     );
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 });

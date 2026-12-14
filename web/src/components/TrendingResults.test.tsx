@@ -1,5 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TrendingResults } from "@/components/TrendingResults";
 import type {
   TrendingItem,
@@ -7,6 +7,10 @@ import type {
   TrendingQuery,
   TrendingResult,
 } from "@/lib/api/trending";
+
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 function makeItem(overrides: Partial<TrendingItem> = {}): TrendingItem {
   return {
@@ -16,7 +20,7 @@ function makeItem(overrides: Partial<TrendingItem> = {}): TrendingItem {
     description: "A description",
     canonical_url: "https://example.com/awesome",
     topics: ["llm"],
-    published_at: "2026-01-01T12:00:00Z",
+    published_at: "2026-12-13T12:00:00Z",
     sources: ["github"],
     score: 1.5,
     signals: [{ source: "github", metric: "stars", delta: 1234, percentile: 1 }],
@@ -41,8 +45,35 @@ function ok(
   };
 }
 
+function bodyRows() {
+  const table = screen.getByRole("table", { name: "Trending documents" });
+  return within(table).getAllByRole("row").slice(1);
+}
+
 describe("TrendingResults", () => {
-  it("adds a Details link to /documents/<id> in each item; the title stays external", () => {
+  beforeEach(() => {
+    router.refresh.mockClear();
+  });
+
+  it("renders a table named Trending documents with its columns", () => {
+    render(<TrendingResults result={ok([makeItem()])} query={{}} />);
+    const table = screen.getByRole("table", { name: "Trending documents" });
+
+    for (const name of [
+      "Title",
+      "Score",
+      "Signals",
+      "Type",
+      "Sources",
+      "Published",
+    ]) {
+      expect(
+        within(table).getByRole("columnheader", { name }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("adds a Details link to /documents/<id> in each row; the title stays external", () => {
     render(
       <TrendingResults
         result={ok([
@@ -60,21 +91,38 @@ describe("TrendingResults", () => {
         query={{}}
       />,
     );
-    const items = screen.getAllByRole("listitem");
+    const rows = bodyRows();
 
-    expect(items).toHaveLength(2);
+    expect(rows).toHaveLength(2);
     expect(
-      within(items[0]!).getByRole("link", { name: "Details" }),
+      within(rows[0]!).getByRole("link", { name: "Details" }),
     ).toHaveAttribute("href", "/documents/5");
     expect(
-      within(items[1]!).getByRole("link", { name: "Details" }),
+      within(rows[1]!).getByRole("link", { name: "Details" }),
     ).toHaveAttribute("href", "/documents/9");
     expect(
-      within(items[0]!).getByRole("link", { name: "First" }),
+      within(rows[0]!).getByRole("link", { name: "First" }),
     ).toHaveAttribute("href", "https://example.com/first");
     expect(
-      within(items[1]!).getByRole("link", { name: "Second" }),
+      within(rows[1]!).getByRole("link", { name: "Second" }),
     ).toHaveAttribute("href", "https://example.com/second");
+  });
+
+  it("keeps the API order of the items (sorted by score)", () => {
+    render(
+      <TrendingResults
+        result={ok([
+          makeItem({ id: 1, title: "Top", score: 9.5 }),
+          makeItem({ id: 2, title: "Middle", score: 4 }),
+          makeItem({ id: 3, title: "Low", score: 0.25 }),
+        ])}
+        query={{}}
+      />,
+    );
+
+    expect(
+      bodyRows().map((r) => within(r).getAllByRole("link")[0]?.textContent),
+    ).toEqual(["Top", "Middle", "Low"]);
   });
 
   it("shows 'N results' for several results", () => {
@@ -89,13 +137,17 @@ describe("TrendingResults", () => {
     expect(screen.getByText("1 result")).toBeInTheDocument();
   });
 
-  it("shows '0 results', the empty text and no pagination when empty", () => {
+  it("shows '0 results', the empty state with a Clear filters action and no pagination when empty", () => {
     render(<TrendingResults result={ok([])} query={{}} />);
 
     expect(screen.getByText("0 results")).toBeInTheDocument();
     expect(
-      screen.getByText("No trending documents for these filters."),
+      screen.getByText("No trending documents for these filters"),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute(
+      "href",
+      "/trending",
+    );
     expect(
       screen.queryByRole("navigation", { name: "Pagination" }),
     ).not.toBeInTheDocument();
@@ -115,7 +167,20 @@ describe("TrendingResults", () => {
     expect(screen.getByText("A description")).toBeInTheDocument();
   });
 
-  it("shows the date in UTC as YYYY-MM-DD inside a time element", () => {
+  it("shows the date in en-US inside a time element with the UTC date", () => {
+    const { container } = render(
+      <TrendingResults
+        result={ok([makeItem({ published_at: "2026-12-13T12:00:00Z" })])}
+        query={{}}
+      />,
+    );
+    const time = container.querySelector("time");
+
+    expect(time?.textContent).toBe("12/13/2026");
+    expect(time).toHaveAttribute("datetime", "2026-12-13");
+  });
+
+  it("uses the UTC day for an offset timestamp", () => {
     const { container } = render(
       <TrendingResults
         result={ok([makeItem({ published_at: "2026-01-01T23:30:00-05:00" })])}
@@ -124,8 +189,8 @@ describe("TrendingResults", () => {
     );
     const time = container.querySelector("time");
 
-    expect(time).not.toBeNull();
-    expect(time?.textContent).toBe("2026-01-02");
+    expect(time?.textContent).toBe("01/02/2026");
+    expect(time).toHaveAttribute("datetime", "2026-01-02");
   });
 
   it("shows no date when published_at is null", () => {
@@ -137,12 +202,22 @@ describe("TrendingResults", () => {
     );
 
     expect(container.querySelector("time")).toBeNull();
-    expect(container.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(container.textContent).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
   });
 
   it("shows the score with two decimals", () => {
     render(<TrendingResults result={ok([makeItem()])} query={{}} />);
-    expect(screen.getByText("Score 1.50")).toBeInTheDocument();
+    expect(screen.getByText("1.50")).toBeInTheDocument();
+  });
+
+  it("rounds the score to two decimals", () => {
+    render(
+      <TrendingResults
+        result={ok([makeItem({ score: 12.3456 })])}
+        query={{}}
+      />,
+    );
+    expect(screen.getByText("12.35")).toBeInTheDocument();
   });
 
   it("shows one line per signal with a thousands separator", () => {
@@ -205,46 +280,48 @@ describe("TrendingResults", () => {
   it("links each topic to /trending with the window of the result and no source", () => {
     render(
       <TrendingResults
-        result={ok([makeItem({ topics: ["llm", "c++ & more"] })], {
+        result={ok([makeItem({ topics: ["llm", "c++ & rust"] })], {
           window: "7d",
         })}
-        query={{ window: "7d", source: "github" }}
+        query={{ window: "7d", source: "github", topic: "x" }}
       />,
     );
 
-    for (const topic of ["llm", "c++ & more"]) {
-      const href =
-        screen.getByRole("link", { name: topic }).getAttribute("href") ?? "";
-      const url = new URL(href, "http://localhost");
-
-      expect(url.pathname).toBe("/trending");
-      expect(Object.fromEntries(url.searchParams)).toEqual({
-        window: "7d",
-        topic,
-      });
-    }
+    expect(screen.getByRole("link", { name: "llm" })).toHaveAttribute(
+      "href",
+      "/trending?window=7d&topic=llm",
+    );
+    expect(screen.getByRole("link", { name: "c++ & rust" })).toHaveAttribute(
+      "href",
+      "/trending?window=7d&topic=c%2B%2B+%26+rust",
+    );
   });
 
-  it("shows the invalid-filters alert on status invalid", () => {
+  it("shows the invalid-filters alert and a Clear filters link on status invalid", () => {
     render(<TrendingResults result={{ status: "invalid" }} query={{}} />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Invalid filters. Check them and try again.",
     );
-    expect(
-      screen.queryByRole("navigation", { name: "Pagination" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute(
+      "href",
+      "/trending",
+    );
   });
 
-  it("shows the load-error alert on status error", () => {
+  it("shows the load-error alert on status error, with a Try again button that refreshes", () => {
     render(<TrendingResults result={{ status: "error" }} query={{}} />);
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Could not load trending documents. Try again later.",
+      "Could not load trending documents.",
     );
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("navigation", { name: "Pagination" }),
     ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
   describe("pagination", () => {
@@ -261,7 +338,12 @@ describe("TrendingResults", () => {
     ) {
       render(
         <TrendingResults
-          result={ok([makeItem()], { page, total, page_size: 20 })}
+          result={ok([makeItem()], {
+            window: "7d",
+            page,
+            total,
+            page_size: 20,
+          })}
           query={q}
         />,
       );
@@ -339,10 +421,10 @@ describe("TrendingResults", () => {
     });
 
     it("omits missing filters from pagination links", () => {
-      const nav = renderPage(1, 50, { topic: "llm" });
+      const nav = renderPage(1, 50, { window: "24h" });
       const next = paramsOf(within(nav).getByRole("link", { name: "Next" }));
 
-      expect(next.params).toEqual({ topic: "llm", page: "2" });
+      expect(next.params).toEqual({ window: "24h", page: "2" });
     });
 
     it("shows Page 1 of 1 and no links for a single page", () => {
@@ -367,12 +449,13 @@ describe("TrendingResults", () => {
       ["paper", "Paper"],
       ["model", "Model"],
       ["dataset", "Dataset"],
-    ] as const)("shows a %s card with the type badge %s", (type, label) => {
+      ["article", "Article"],
+    ] as const)("shows a %s row with the type badge %s", (type, label) => {
       render(<TrendingResults result={ok([makeItem({ type })])} query={{}} />);
-      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(within(bodyRows()[0]!).getByText(label)).toBeInTheDocument();
     });
 
-    it("puts the type badge before the source chips", () => {
+    it("puts the type badge before the source badges", () => {
       render(
         <TrendingResults
           result={ok([
@@ -386,21 +469,11 @@ describe("TrendingResults", () => {
         />,
       );
       const badge = screen.getByText("Dataset");
-      const chip = screen.getByText("HF Hub");
+      const chip = within(bodyRows()[0]!).getByText("HF Hub");
 
       expect(
         badge.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-    });
-
-    it("shows an article card with the Article badge", () => {
-      render(
-        <TrendingResults
-          result={ok([makeItem({ type: "article", sources: ["github"] })])}
-          query={{}}
-        />,
-      );
-      expect(screen.getByText("Article")).toBeInTheDocument();
     });
 
     it("shows the likes signal as '+12 likes on HF Hub'", () => {

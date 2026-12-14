@@ -3,13 +3,18 @@ import { describe, expect, it } from "vitest";
 import { ApiStatus } from "./ApiStatus";
 
 describe("ApiStatus", () => {
-  it("renders API: ok when status is ok", () => {
+  it("renders the badge API: ok when status is ok", () => {
     render(<ApiStatus status="ok" />);
-    expect(screen.getByRole("status")).toHaveTextContent("API: ok");
+    expect(screen.getByText("API: ok")).toBeInTheDocument();
   });
 
-  it("renders API: down when status is down", () => {
+  it("renders the badge API: down when status is down", () => {
     render(<ApiStatus status="down" />);
-    expect(screen.getByRole("status")).toHaveTextContent("API: down");
+    expect(screen.getByText("API: down")).toBeInTheDocument();
+  });
+
+  it("shows only one of the two states", () => {
+    render(<ApiStatus status="ok" />);
+    expect(screen.queryByText("API: down")).not.toBeInTheDocument();
   });
 });

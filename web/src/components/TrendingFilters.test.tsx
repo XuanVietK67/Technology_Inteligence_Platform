@@ -78,11 +78,12 @@ describe("TrendingFilters", () => {
     expect(select.querySelector('option[value="blog"]')).toBeNull();
   });
 
-  it("renders an Apply submit button", () => {
+  it("renders an Apply submit button as the only button", () => {
     render(<TrendingFilters query={{}} />);
     const button = screen.getByRole("button", { name: "Apply" });
 
     expect(button).toHaveAttribute("type", "submit");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
   it("renders a Clear filters link to /trending", () => {

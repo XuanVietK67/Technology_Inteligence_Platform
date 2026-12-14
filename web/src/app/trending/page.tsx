@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { AppFrame } from "@/components/AppFrame";
+import { TableSkeleton } from "@/components/Skeletons";
 import { TrendingFilters } from "@/components/TrendingFilters";
 import { TrendingResults } from "@/components/TrendingResults";
 import { fetchTrending, parseTrendingQuery } from "@/lib/api/trending";
@@ -27,17 +29,14 @@ export default function TrendingPage({
   searchParams: Promise<SearchParams>;
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 p-8">
-      <h1 className="text-3xl font-semibold tracking-tight">Trending</h1>
-      <Suspense
-        fallback={
-          <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            Loading trending documents...
-          </p>
-        }
-      >
-        <TrendingContent searchParams={searchParams} />
-      </Suspense>
-    </main>
+    <AppFrame active="trending" title="Trending">
+      <div className="flex flex-col gap-6">
+        <Suspense
+          fallback={<TableSkeleton label="Loading trending documents" />}
+        >
+          <TrendingContent searchParams={searchParams} />
+        </Suspense>
+      </div>
+    </AppFrame>
   );
 }
