@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   SOURCE_LABELS,
+  TYPE_LABELS,
   type DocumentDetail,
   type DocumentDetailResult,
 } from "@/lib/api/documents";
@@ -9,13 +10,6 @@ import { formatUtcDate } from "@/lib/format";
 export interface DocumentDetailViewProps {
   result: DocumentDetailResult;
 }
-
-const TYPE_LABELS: Record<DocumentDetail["type"], string> = {
-  repo: "Repository",
-  paper: "Paper",
-  story: "Story",
-  link: "Link",
-};
 
 function buildTopicHref(topic: string): string {
   return `/documents?${new URLSearchParams({ topic }).toString()}`;
@@ -42,6 +36,12 @@ function formatRelationLabel(
 ): string {
   if (relation.relation_type === "has_code") {
     return relation.direction === "outgoing" ? "Code" : "Paper";
+  }
+  if (relation.relation_type === "cites") {
+    return relation.direction === "outgoing" ? "Cites" : "Cited by";
+  }
+  if (relation.relation_type === "mentions") {
+    return relation.direction === "outgoing" ? "Mentions" : "Mentioned in";
   }
   return relation.relation_type;
 }

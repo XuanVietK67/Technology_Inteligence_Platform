@@ -50,11 +50,12 @@ describe("TRENDING_WINDOWS and TRENDING_SOURCES", () => {
     ]);
   });
 
-  it("lists the three sources with their labels, without arxiv", () => {
+  it("lists the four sources with their labels, HF Hub last, without arxiv", () => {
     expect(TRENDING_SOURCES).toEqual([
       { value: "github", label: "GitHub" },
       { value: "hackernews", label: "Hacker News" },
       { value: "hf_daily_papers", label: "HF Daily Papers" },
+      { value: "hf_hub", label: "HF Hub" },
     ]);
   });
 });
@@ -189,14 +190,14 @@ describe("parseTrendingQuery", () => {
     expect(parseTrendingQuery({ window })).toEqual({});
   });
 
-  it.each(["github", "hackernews", "hf_daily_papers"])(
+  it.each(["github", "hackernews", "hf_daily_papers", "hf_hub"])(
     "keeps valid source %s",
     (source) => {
       expect(parseTrendingQuery({ source })).toEqual({ source });
     },
   );
 
-  it.each(["arxiv", "reddit", ""])("drops source %j", (source) => {
+  it.each(["arxiv", "blog", "reddit", ""])("drops source %j", (source) => {
     expect(parseTrendingQuery({ source })).toEqual({});
   });
 
@@ -231,5 +232,29 @@ describe("parseTrendingQuery", () => {
 
   it("drops undefined values", () => {
     expect(parseTrendingQuery({ window: undefined })).toEqual({});
+  });
+});
+
+describe("HF Hub signals (W1, W4)", () => {
+  it("accepts a page with a model, source hf_hub and metric likes", async () => {
+    const hfPage: TrendingPage = {
+      ...page,
+      items: [
+        {
+          ...page.items[0]!,
+          id: 2,
+          type: "model",
+          sources: ["hf_hub"],
+          signals: [
+            { source: "hf_hub", metric: "likes", delta: 12, percentile: 1 },
+          ],
+        },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(hfPage)));
+
+    await expect(
+      fetchTrending({}, "http://localhost:8000"),
+    ).resolves.toEqual({ status: "ok", data: hfPage });
   });
 });

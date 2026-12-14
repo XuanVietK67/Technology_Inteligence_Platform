@@ -352,4 +352,87 @@ describe("TrendingResults", () => {
       expect(within(nav).queryByRole("link")).not.toBeInTheDocument();
     });
   });
+
+  describe("type badge and HF Hub (W2, W4)", () => {
+    const hfSignal = (delta: number) =>
+      ({
+        source: "hf_hub",
+        metric: "likes",
+        delta,
+        percentile: 1,
+      }) as const;
+
+    it.each([
+      ["repo", "Repository"],
+      ["paper", "Paper"],
+      ["model", "Model"],
+      ["dataset", "Dataset"],
+    ] as const)("shows a %s card with the type badge %s", (type, label) => {
+      render(<TrendingResults result={ok([makeItem({ type })])} query={{}} />);
+      expect(screen.getByText(label)).toBeInTheDocument();
+    });
+
+    it("puts the type badge before the source chips", () => {
+      render(
+        <TrendingResults
+          result={ok([
+            makeItem({
+              type: "dataset",
+              sources: ["hf_hub"],
+              signals: [hfSignal(12)],
+            }),
+          ])}
+          query={{}}
+        />,
+      );
+      const badge = screen.getByText("Dataset");
+      const chip = screen.getByText("HF Hub");
+
+      expect(
+        badge.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it("shows an article card with the Article badge", () => {
+      render(
+        <TrendingResults
+          result={ok([makeItem({ type: "article", sources: ["github"] })])}
+          query={{}}
+        />,
+      );
+      expect(screen.getByText("Article")).toBeInTheDocument();
+    });
+
+    it("shows the likes signal as '+12 likes on HF Hub'", () => {
+      render(
+        <TrendingResults
+          result={ok([
+            makeItem({
+              type: "model",
+              sources: ["hf_hub"],
+              signals: [hfSignal(12)],
+            }),
+          ])}
+          query={{}}
+        />,
+      );
+      expect(screen.getByText("+12 likes on HF Hub")).toBeInTheDocument();
+    });
+
+    it("uses the singular '+1 like on HF Hub' when delta is 1", () => {
+      render(
+        <TrendingResults
+          result={ok([
+            makeItem({
+              type: "model",
+              sources: ["hf_hub"],
+              signals: [hfSignal(1)],
+            }),
+          ])}
+          query={{}}
+        />,
+      );
+      expect(screen.getByText("+1 like on HF Hub")).toBeInTheDocument();
+    });
+  });
 });

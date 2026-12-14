@@ -73,6 +73,8 @@ describe("DocumentDetailView", () => {
   it.each([
     ["repo", "Repository"],
     ["paper", "Paper"],
+    ["model", "Model"],
+    ["dataset", "Dataset"],
   ] as const)("labels type %s as %s", (type, label) => {
     render(<DocumentDetailView result={ok({ type })} />);
     expect(screen.getByText(label)).toBeInTheDocument();
@@ -164,6 +166,27 @@ describe("DocumentDetailView", () => {
       expect(screen.getByText("1 star")).toBeInTheDocument();
     });
 
+    it("shows hf_hub downloads before likes (sorted by key)", () => {
+      render(
+        <DocumentDetailView
+          result={ok({
+            type: "model",
+            sources: ["hf_hub"],
+            records: [
+              makeRecord({
+                source: "hf_hub",
+                external_id: "model:abc",
+                metrics: { likes: 56, downloads: 1234 },
+              }),
+            ],
+          })}
+        />,
+      );
+      expect(
+        screen.getByText("1,234 downloads · 56 likes"),
+      ).toBeInTheDocument();
+    });
+
     it("shows no metric line when metrics is empty", () => {
       render(
         <DocumentDetailView
@@ -176,6 +199,37 @@ describe("DocumentDetailView", () => {
 
       expect(item).not.toBeNull();
       expect(item?.textContent).toBe(SOURCE_LABELS.github);
+    });
+  });
+
+  describe("engineering blogs (W2, W3)", () => {
+    const blogDoc = () =>
+      ok({
+        type: "article",
+        sources: ["blog"],
+        records: [
+          makeRecord({
+            source: "blog",
+            external_id: "https://example.com/post",
+            source_url: "https://example.com/post",
+            metrics: {},
+          }),
+        ],
+      });
+
+    it("shows the Article badge in the header", () => {
+      render(<DocumentDetailView result={blogDoc()} />);
+      expect(screen.getByText("Article")).toBeInTheDocument();
+    });
+
+    it("shows the Engineering Blogs source link with no metric line", () => {
+      render(<DocumentDetailView result={blogDoc()} />);
+      const item = screen
+        .getByRole("link", { name: "Engineering Blogs" })
+        .closest("li");
+
+      expect(item).not.toBeNull();
+      expect(item?.textContent).toBe("Engineering Blogs");
     });
   });
 
@@ -221,6 +275,78 @@ describe("DocumentDetailView", () => {
 
       expect(within(out).getByText("Code")).toBeInTheDocument();
       expect(within(inc).getByText("Paper")).toBeInTheDocument();
+    });
+
+    it("labels outgoing cites as Cites and incoming as Cited by", () => {
+      render(
+        <DocumentDetailView
+          result={ok({
+            relations: [
+              makeRelation({
+                relation_type: "cites",
+                direction: "outgoing",
+                confidence: 1,
+                document: {
+                  ...makeRelation().document,
+                  id: 2,
+                  title: "Out doc",
+                },
+              }),
+              makeRelation({
+                relation_type: "cites",
+                direction: "incoming",
+                confidence: 1,
+                document: {
+                  ...makeRelation().document,
+                  id: 3,
+                  title: "In doc",
+                },
+              }),
+            ],
+          })}
+        />,
+      );
+      const out = screen.getByRole("link", { name: "Out doc" }).closest("li")!;
+      const inc = screen.getByRole("link", { name: "In doc" }).closest("li")!;
+
+      expect(within(out).getByText("Cites")).toBeInTheDocument();
+      expect(within(inc).getByText("Cited by")).toBeInTheDocument();
+    });
+
+    it("labels outgoing mentions as Mentions and incoming as Mentioned in", () => {
+      render(
+        <DocumentDetailView
+          result={ok({
+            relations: [
+              makeRelation({
+                relation_type: "mentions",
+                direction: "outgoing",
+                confidence: 1,
+                document: {
+                  ...makeRelation().document,
+                  id: 2,
+                  title: "Out doc",
+                },
+              }),
+              makeRelation({
+                relation_type: "mentions",
+                direction: "incoming",
+                confidence: 1,
+                document: {
+                  ...makeRelation().document,
+                  id: 3,
+                  title: "In doc",
+                },
+              }),
+            ],
+          })}
+        />,
+      );
+      const out = screen.getByRole("link", { name: "Out doc" }).closest("li")!;
+      const inc = screen.getByRole("link", { name: "In doc" }).closest("li")!;
+
+      expect(within(out).getByText("Mentions")).toBeInTheDocument();
+      expect(within(inc).getByText("Mentioned in")).toBeInTheDocument();
     });
 
     it("links the related title to /documents/<id> and shows its source badges", () => {

@@ -6,6 +6,7 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic",
     "fastapi",
+    "feedparser>=6.0.14",
     "httpx",
     "prefect>=3,<4",
     "psycopg[binary]",

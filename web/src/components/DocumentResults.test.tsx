@@ -297,4 +297,48 @@ describe("DocumentResults", () => {
       expect(within(nav).queryByRole("link")).not.toBeInTheDocument();
     });
   });
+
+  describe("type badge and HF Hub (W1, W2)", () => {
+    it.each([
+      ["repo", "Repository"],
+      ["paper", "Paper"],
+      ["model", "Model"],
+      ["dataset", "Dataset"],
+    ] as const)("shows a %s card with the type badge %s", (type, label) => {
+      render(<DocumentResults result={ok([makeItem({ type })])} query={{}} />);
+      expect(screen.getByText(label)).toBeInTheDocument();
+    });
+
+    it("puts the type badge before the source chips", () => {
+      render(
+        <DocumentResults
+          result={ok([makeItem({ type: "model", sources: ["hf_hub"] })])}
+          query={{}}
+        />,
+      );
+      const badge = screen.getByText("Model");
+      const chip = screen.getByText("HF Hub");
+
+      expect(
+        badge.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+  });
+
+  describe("engineering blogs (W1, W2)", () => {
+    it("shows an article card with the Article badge before the Engineering Blogs chip", () => {
+      render(
+        <DocumentResults
+          result={ok([makeItem({ type: "article", sources: ["blog"] })])}
+          query={{}}
+        />,
+      );
+      const badge = screen.getByText("Article");
+      const chip = screen.getByText("Engineering Blogs");
+
+      expect(
+        badge.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+  });
 });

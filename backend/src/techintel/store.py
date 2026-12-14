@@ -9,9 +9,36 @@ from sqlalchemy import case, func, literal_column, or_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from techintel.models import Document, MetricSnapshot, SourceRecord
+from techintel.models import Checkpoint, Document, MetricSnapshot, SourceRecord
 
-HOME_SOURCE = {"repo": "github", "paper": "arxiv"}
+HOME_SOURCE = {
+    "repo": "github",
+    "paper": "arxiv",
+    "model": "hf_hub",
+    "dataset": "hf_hub",
+    "article": "blog",
+}
+
+
+def save_checkpoint(
+    session: Session,
+    source: str,
+    scope: str,
+    cursor: str | None,
+    success_at: datetime,
+) -> None:
+    stmt = insert(Checkpoint).values(
+        source=source, scope=scope, cursor=cursor, last_success_at=success_at
+    )
+    session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[Checkpoint.source, Checkpoint.scope],
+            set_={
+                "cursor": stmt.excluded.cursor,
+                "last_success_at": stmt.excluded.last_success_at,
+            },
+        )
+    )
 
 
 @dataclass

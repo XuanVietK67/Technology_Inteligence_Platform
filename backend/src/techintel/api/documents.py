@@ -18,13 +18,15 @@ router = APIRouter()
 
 class DocumentSummary(BaseModel):
     id: int
-    type: Literal["repo", "paper", "story", "link"]
+    type: Literal["repo", "paper", "story", "link", "model", "dataset", "article"]
     title: str
     description: str | None
     canonical_url: str
     topics: list[str]
     published_at: datetime | None
-    sources: list[Literal["github", "hackernews", "hf_daily_papers", "arxiv"]]
+    sources: list[
+        Literal["github", "hackernews", "hf_daily_papers", "arxiv", "hf_hub", "blog"]
+    ]
 
 
 class DocumentPage(BaseModel):
@@ -36,7 +38,9 @@ class DocumentPage(BaseModel):
 
 class SourceRecordDetail(BaseModel):
     id: int
-    source: Literal["github", "hackernews", "hf_daily_papers", "arxiv"]
+    source: Literal[
+        "github", "hackernews", "hf_daily_papers", "arxiv", "hf_hub", "blog"
+    ]
     external_id: str
     source_url: str
     metrics: dict[str, int]
@@ -45,7 +49,7 @@ class SourceRecordDetail(BaseModel):
 
 
 class DocumentRelationDetail(BaseModel):
-    relation_type: Literal["has_code"]
+    relation_type: Literal["has_code", "cites", "mentions"]
     direction: Literal["outgoing", "incoming"]
     confidence: float
     document: DocumentSummary
@@ -77,7 +81,9 @@ def document_sources(
 def list_documents(
     q: Annotated[str | None, Query(max_length=200)] = None,
     source: Annotated[
-        Literal["github", "hackernews", "hf_daily_papers", "arxiv"] | None, Query()
+        Literal["github", "hackernews", "hf_daily_papers", "arxiv", "hf_hub", "blog"]
+        | None,
+        Query(),
     ] = None,
     topic: Annotated[str | None, Query(max_length=100)] = None,
     published_from: Annotated[date | None, Query()] = None,

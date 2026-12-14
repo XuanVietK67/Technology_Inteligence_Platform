@@ -84,7 +84,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "repo" | "paper" | "story" | "link";
+            type: "repo" | "paper" | "story" | "link" | "model" | "dataset" | "article";
             /** Title */
             title: string;
             /** Description */
@@ -96,7 +96,7 @@ export interface components {
             /** Published At */
             published_at: string | null;
             /** Sources */
-            sources: ("github" | "hackernews" | "hf_daily_papers" | "arxiv")[];
+            sources: ("github" | "hackernews" | "hf_daily_papers" | "arxiv" | "hf_hub" | "blog")[];
             /** Records */
             records: components["schemas"]["SourceRecordDetail"][];
             /** Relations */
@@ -117,9 +117,9 @@ export interface components {
         DocumentRelationDetail: {
             /**
              * Relation Type
-             * @constant
+             * @enum {string}
              */
-            relation_type: "has_code";
+            relation_type: "has_code" | "cites" | "mentions";
             /**
              * Direction
              * @enum {string}
@@ -137,7 +137,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "repo" | "paper" | "story" | "link";
+            type: "repo" | "paper" | "story" | "link" | "model" | "dataset" | "article";
             /** Title */
             title: string;
             /** Description */
@@ -149,7 +149,7 @@ export interface components {
             /** Published At */
             published_at: string | null;
             /** Sources */
-            sources: ("github" | "hackernews" | "hf_daily_papers" | "arxiv")[];
+            sources: ("github" | "hackernews" | "hf_daily_papers" | "arxiv" | "hf_hub" | "blog")[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -172,7 +172,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "github" | "hackernews" | "hf_daily_papers" | "arxiv";
+            source: "github" | "hackernews" | "hf_daily_papers" | "arxiv" | "hf_hub" | "blog";
             /** External Id */
             external_id: string;
             /** Source Url */
@@ -200,7 +200,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "repo" | "paper" | "story" | "link";
+            type: "repo" | "paper" | "story" | "link" | "model" | "dataset" | "article";
             /** Title */
             title: string;
             /** Description */
@@ -212,7 +212,7 @@ export interface components {
             /** Published At */
             published_at: string | null;
             /** Sources */
-            sources: ("github" | "hackernews" | "hf_daily_papers" | "arxiv")[];
+            sources: ("github" | "hackernews" | "hf_daily_papers" | "arxiv" | "hf_hub" | "blog")[];
             /** Score */
             score: number;
             /** Signals */
@@ -240,12 +240,12 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "github" | "hackernews" | "hf_daily_papers";
+            source: "github" | "hackernews" | "hf_daily_papers" | "hf_hub";
             /**
              * Metric
              * @enum {string}
              */
-            metric: "stars" | "points" | "upvotes";
+            metric: "stars" | "points" | "upvotes" | "likes";
             /** Delta */
             delta: number;
             /** Percentile */
@@ -277,7 +277,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string | null;
-                source?: ("github" | "hackernews" | "hf_daily_papers" | "arxiv") | null;
+                source?: ("github" | "hackernews" | "hf_daily_papers" | "arxiv" | "hf_hub" | "blog") | null;
                 topic?: string | null;
                 published_from?: string | null;
                 published_to?: string | null;
@@ -345,7 +345,7 @@ export interface operations {
         parameters: {
             query?: {
                 window?: "24h" | "7d";
-                source?: ("github" | "hackernews" | "hf_daily_papers") | null;
+                source?: ("github" | "hackernews" | "hf_daily_papers" | "hf_hub") | null;
                 topic?: string | null;
                 page?: number;
                 page_size?: number;

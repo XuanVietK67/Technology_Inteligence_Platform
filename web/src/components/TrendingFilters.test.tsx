@@ -51,7 +51,7 @@ describe("TrendingFilters", () => {
     ]);
   });
 
-  it("lists the source options in order with their values, without arXiv", () => {
+  it("lists the source options in order with their values, HF Hub last, without arXiv", () => {
     render(<TrendingFilters query={{}} />);
     const options = within(screen.getByLabelText("Source")).getAllByRole(
       "option",
@@ -64,7 +64,18 @@ describe("TrendingFilters", () => {
       ["GitHub", "github"],
       ["Hacker News", "hackernews"],
       ["HF Daily Papers", "hf_daily_papers"],
+      ["HF Hub", "hf_hub"],
     ]);
+  });
+
+  it("has no Engineering Blogs option", () => {
+    render(<TrendingFilters query={{}} />);
+    const select = screen.getByLabelText("Source");
+
+    expect(
+      within(select).queryByRole("option", { name: "Engineering Blogs" }),
+    ).not.toBeInTheDocument();
+    expect(select.querySelector('option[value="blog"]')).toBeNull();
   });
 
   it("renders an Apply submit button", () => {
