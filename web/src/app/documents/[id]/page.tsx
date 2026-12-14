@@ -1,6 +1,7 @@
-import Link from "next/link";
 import { Suspense } from "react";
+import { AppFrame } from "@/components/AppFrame";
 import { DocumentDetailView } from "@/components/DocumentDetailView";
+import { DetailSkeleton } from "@/components/Skeletons";
 import { fetchDocument } from "@/lib/api/documents";
 
 async function DocumentDetailContent({
@@ -20,24 +21,21 @@ export default function DocumentDetailPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 p-8">
-      <div>
-        <Link
-          href="/documents"
-          className="text-sm font-medium text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline dark:text-neutral-400 dark:hover:text-neutral-100"
+    <Suspense
+      fallback={
+        <AppFrame
+          active="documents"
+          title="Document"
+          breadcrumbs={[
+            { label: "Documents", href: "/documents" },
+            { label: "Document" },
+          ]}
         >
-          Back to documents
-        </Link>
-      </div>
-      <Suspense
-        fallback={
-          <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            Loading document...
-          </p>
-        }
-      >
-        <DocumentDetailContent params={params} />
-      </Suspense>
-    </main>
+          <DetailSkeleton />
+        </AppFrame>
+      }
+    >
+      <DocumentDetailContent params={params} />
+    </Suspense>
   );
 }

@@ -1,6 +1,8 @@
 import { Suspense } from "react";
+import { AppFrame } from "@/components/AppFrame";
 import { DocumentFilters } from "@/components/DocumentFilters";
 import { DocumentResults } from "@/components/DocumentResults";
+import { TableSkeleton } from "@/components/Skeletons";
 import { fetchDocuments, parseDocumentQuery } from "@/lib/api/documents";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -27,17 +29,12 @@ export default function DocumentsPage({
   searchParams: Promise<SearchParams>;
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 p-8">
-      <h1 className="text-3xl font-semibold tracking-tight">Documents</h1>
-      <Suspense
-        fallback={
-          <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            Loading documents...
-          </p>
-        }
-      >
-        <DocumentsContent searchParams={searchParams} />
-      </Suspense>
-    </main>
+    <AppFrame active="documents" title="Documents">
+      <div className="flex flex-col gap-6">
+        <Suspense fallback={<TableSkeleton label="Loading documents" />}>
+          <DocumentsContent searchParams={searchParams} />
+        </Suspense>
+      </div>
+    </AppFrame>
   );
 }

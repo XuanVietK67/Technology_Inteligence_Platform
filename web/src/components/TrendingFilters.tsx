@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Button } from "@/design-system/core/ui/button/button";
+import { Input } from "@/design-system/core/ui/input/input";
+import { inputVariants } from "@/design-system/core/ui/input/input-variants";
 import {
   TRENDING_SOURCES,
   TRENDING_WINDOWS,
@@ -9,11 +12,8 @@ export interface TrendingFiltersProps {
   query: TrendingQuery;
 }
 
-const inputClassName =
-  "rounded-md border border-neutral-300 bg-transparent px-3 py-1.5 text-sm shadow-xs focus:border-neutral-500 focus:outline-none dark:border-neutral-700 dark:focus:border-neutral-400";
-
-const labelClassName =
-  "text-xs font-medium text-neutral-700 dark:text-neutral-300";
+const labelClassName = "block text-sm font-medium text-text";
+const selectClassName = inputVariants({ size: "md" });
 
 export function TrendingFilters({ query }: TrendingFiltersProps) {
   const formKey = [
@@ -27,10 +27,10 @@ export function TrendingFilters({ query }: TrendingFiltersProps) {
       key={formKey}
       method="get"
       action="/trending"
-      className="flex flex-col gap-4 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-surface-raised p-4"
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="flex flex-col gap-1">
+        <div className="space-y-1.5">
           <label htmlFor="trending-window" className={labelClassName}>
             Window
           </label>
@@ -38,7 +38,7 @@ export function TrendingFilters({ query }: TrendingFiltersProps) {
             id="trending-window"
             name="window"
             defaultValue={query.window ?? "24h"}
-            className={inputClassName}
+            className={selectClassName}
           >
             {TRENDING_WINDOWS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -48,7 +48,7 @@ export function TrendingFilters({ query }: TrendingFiltersProps) {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="space-y-1.5">
           <label htmlFor="trending-source" className={labelClassName}>
             Source
           </label>
@@ -56,7 +56,7 @@ export function TrendingFilters({ query }: TrendingFiltersProps) {
             id="trending-source"
             name="source"
             defaultValue={query.source ?? ""}
-            className={inputClassName}
+            className={selectClassName}
           >
             <option value="">All sources</option>
             {TRENDING_SOURCES.map((option) => (
@@ -67,33 +67,26 @@ export function TrendingFilters({ query }: TrendingFiltersProps) {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="space-y-1.5">
           <label htmlFor="trending-topic" className={labelClassName}>
             Topic
           </label>
-          <input
+          <Input
             id="trending-topic"
             name="topic"
             type="text"
             defaultValue={query.topic ?? ""}
-            className={inputClassName}
           />
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
-        >
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" variant="primary">
           Apply
-        </button>
-        <Link
-          href="/trending"
-          className="text-sm font-medium text-neutral-600 underline-offset-4 hover:underline dark:text-neutral-400"
-        >
-          Clear filters
-        </Link>
+        </Button>
+        <Button variant="ghost" asChild>
+          <Link href="/trending">Clear filters</Link>
+        </Button>
       </div>
     </form>
   );

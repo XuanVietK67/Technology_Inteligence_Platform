@@ -71,10 +71,12 @@ describe("DocumentFilters", () => {
     expect(screen.getByLabelText("Source")).toHaveValue("blog");
   });
 
-  it("renders a Search submit button", () => {
+  it("renders a Search submit button as the only button", () => {
     render(<DocumentFilters query={{}} />);
     const button = screen.getByRole("button", { name: "Search" });
+
     expect(button).toHaveAttribute("type", "submit");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
   it("renders a Clear filters link to /documents", () => {

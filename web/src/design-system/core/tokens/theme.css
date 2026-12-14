@@ -1,0 +1,84 @@
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-*: initial;
+
+  --color-surface: var(--ds-surface);
+  --color-surface-raised: var(--ds-surface-raised);
+  --color-surface-muted: var(--ds-surface-muted);
+  --color-surface-hover: var(--ds-surface-hover);
+  --color-surface-selected: var(--ds-surface-selected);
+  --color-surface-inverse: var(--ds-surface-inverse);
+
+  --color-text: var(--ds-text);
+  --color-text-muted: var(--ds-text-muted);
+  --color-text-link: var(--ds-text-link);
+  --color-text-inverse: var(--ds-text-inverse);
+
+  --color-border: var(--ds-border);
+  --color-border-strong: var(--ds-border-strong);
+  --color-focus-ring: var(--ds-focus-ring);
+  --color-overlay: var(--ds-overlay);
+
+  --color-action-primary: var(--ds-action-primary);
+  --color-action-primary-hover: var(--ds-action-primary-hover);
+  --color-action-primary-text: var(--ds-action-primary-text);
+
+  --color-action-secondary: var(--ds-action-secondary);
+  --color-action-secondary-hover: var(--ds-action-secondary-hover);
+  --color-action-secondary-text: var(--ds-action-secondary-text);
+
+  --color-action-danger: var(--ds-action-danger);
+  --color-action-danger-hover: var(--ds-action-danger-hover);
+  --color-action-danger-text: var(--ds-action-danger-text);
+
+  --color-status-success: var(--ds-status-success);
+  --color-status-success-surface: var(--ds-status-success-surface);
+  --color-status-warning: var(--ds-status-warning);
+  --color-status-warning-surface: var(--ds-status-warning-surface);
+  --color-status-danger: var(--ds-status-danger);
+  --color-status-danger-surface: var(--ds-status-danger-surface);
+  --color-status-info: var(--ds-status-info);
+  --color-status-info-surface: var(--ds-status-info-surface);
+
+  --font-sans: var(--ds-font-sans);
+  --font-mono: var(--ds-font-mono);
+
+  --text-xs: var(--ds-font-size-xs);
+  --text-xs--line-height: var(--ds-leading-xs);
+  --text-sm: var(--ds-font-size-sm);
+  --text-sm--line-height: var(--ds-leading-sm);
+  --text-base: var(--ds-font-size-base);
+  --text-base--line-height: var(--ds-leading-base);
+  --text-lg: var(--ds-font-size-lg);
+  --text-lg--line-height: var(--ds-leading-lg);
+  --text-xl: var(--ds-font-size-xl);
+  --text-xl--line-height: var(--ds-leading-xl);
+  --text-2xl: var(--ds-font-size-2xl);
+  --text-2xl--line-height: var(--ds-leading-2xl);
+  --text-3xl: var(--ds-font-size-3xl);
+  --text-3xl--line-height: var(--ds-leading-3xl);
+  --text-table: var(--ds-font-size-table);
+
+  --spacing: var(--ds-spacing);
+  --spacing-control-sm: var(--ds-control-h-sm);
+  --spacing-control-md: var(--ds-control-h-md);
+  --spacing-control-lg: var(--ds-control-h-lg);
+  --spacing-control-x: var(--ds-control-px);
+  --spacing-row: var(--ds-row-h);
+  --spacing-header: var(--ds-header-h);
+  --spacing-sidebar: var(--ds-sidebar-w);
+
+  --container-content: var(--ds-content-max-w);
+
+  --radius-sm: var(--ds-radius-sm);
+  --radius-md: var(--ds-radius-md);
+  --radius-lg: var(--ds-radius-lg);
+  --radius-xl: var(--ds-radius-xl);
+
+  --shadow-sm: var(--ds-shadow-sm);
+  --shadow-md: var(--ds-shadow-md);
+  --shadow-lg: var(--ds-shadow-lg);
+
+  --ease-standard: var(--ds-ease-standard);
+}
